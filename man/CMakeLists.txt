@@ -26,14 +26,14 @@ if(WITH_MAN)
 
   add_custom_command(
     OUTPUT ${MAN_PAGE}
-    COMMAND ${HELP2MAN} --no-info -i ${MAN_INCLUDE} -o ${MAN_PAGE} --version-string=${PROJECT_VERSION} --name="CAD-inspired technical note-taking program" ${CMAKE_BINARY_DIR}/${VERTEX_NOTE_BINARY_NAME}
-    DEPENDS ${CMAKE_BINARY_DIR}/${VERTEX_NOTE_BINARY_NAME}
+    COMMAND ${HELP2MAN} --no-info -i ${MAN_INCLUDE} -o ${MAN_PAGE} --version-string=${PROJECT_VERSION} --name="CAD-inspired technical note-taking program" $<TARGET_FILE:vertexnote-qt-shell>
+    DEPENDS vertexnote-qt-shell
   )
 
   add_custom_command(
     OUTPUT ${MAN_PAGE_THUMB}
-    COMMAND ${HELP2MAN} --no-info  --no-discard-stderr -o ${MAN_PAGE_THUMB} --version-string=${PROJECT_VERSION} --name="creates thumbnails" ${CMAKE_BINARY_DIR}/src/xoj-preview-extractor/vertex-note-thumbnailer
-    DEPENDS ${CMAKE_BINARY_DIR}/src/xoj-preview-extractor/vertex-note-thumbnailer
+    COMMAND ${HELP2MAN} --no-info  --no-discard-stderr -o ${MAN_PAGE_THUMB} --version-string=${PROJECT_VERSION} --name="creates thumbnails" $<TARGET_FILE:vertexnote-thumbnailer>
+    DEPENDS vertexnote-thumbnailer
   )
 
   if (NOT MAN_COMPRESS)

@@ -39,4 +39,5 @@ add_subdirectory(core)
 
 if (ENABLE_QT_SHELL)
   add_subdirectory(qt)
+  add_subdirectory(xoj-preview-extractor)
 endif ()
