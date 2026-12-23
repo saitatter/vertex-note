@@ -25,6 +25,7 @@
 
 #include "util/Assert.h"
 #include "util/Color.h"
+#include "util/LocaleIndependentNumbers.h"
 #include "util/StringUtils.h"
 #include "util/Util.h"
 #include "util/utf8_view.h"
@@ -132,9 +133,9 @@ T parseNumeric(const char*& it, const char* end) {
         // strtod requires the input to be null-terminated.
         xoj_assert(*end == '\0');
         char* ptr = nullptr;
-        value = static_cast<T>(std::strtod(it, &ptr));
+        value = static_cast<T>(xoj::util::strtodClassic(it, &ptr));
         if (ptr == it) {
-            throw std::domain_error{"std::strtod failed"};
+            throw std::domain_error{"not a number"};
         }
         it = ptr;
     }

@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <array>
+#include <clocale>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -101,6 +102,8 @@ auto main(int argc, char* argv[]) -> int {
     }
 
     QApplication app(argc, argv);
+    // Qt activates the language of the system. Libraries such as Lua need a point as decimal separator nevertheless.
+    std::setlocale(LC_NUMERIC, "C");
     app.setApplicationName("VertexNote");
     app.setOrganizationName("VertexNote");
     app.setApplicationDisplayName("VertexNote");

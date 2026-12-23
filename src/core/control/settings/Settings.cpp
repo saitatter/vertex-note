@@ -1,14 +1,14 @@
 #include "Settings.h"
 
-#include <algorithm>    // for max
+#include <algorithm>  // for max
 #include <array>
-#include <charconv>
 #include <cctype>
-#include <cstdint>      // for uint32_t, int32_t
-#include <cstdio>       // for sscanf, size_t
-#include <cstdlib>      // for atoi
-#include <cstring>      // for strcmp
-#include <exception>    // for exception
+#include <charconv>
+#include <cstdint>    // for uint32_t, int32_t
+#include <cstdio>     // for sscanf, size_t
+#include <cstdlib>    // for atoi
+#include <cstring>    // for strcmp
+#include <exception>  // for exception
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -27,15 +27,16 @@
 #include "control/settings/SettingsEnums.h"         // for InputDeviceTypeOp...
 #include "model/FormatDefinitions.h"                // for FormatUnits, XOJ_...
 #include "util/Color.h"
-#include "util/PathUtil.h"  // for getConfigFile
-#include "util/Util.h"      // for PRECISION_FORMAT_...
-#include "util/i18n.h"      // for _
+#include "util/LocaleIndependentNumbers.h"
+#include "util/PathUtil.h"    // for getConfigFile
+#include "util/Util.h"        // for PRECISION_FORMAT_...
+#include "util/i18n.h"        // for _
 #include "util/safe_casts.h"  // for as_unsigned
 #include "util/utf8_view.h"   // for utf8_view
 
 #include "ButtonConfig.h"  // for ButtonConfig
 #include "config-dev.h"    // for PALETTE_FILE
-#include "filesystem.h"  // for path, exists
+#include "filesystem.h"    // for path, exists
 
 
 using std::string;
@@ -88,12 +89,12 @@ auto parseDouble(const char* text, char** endptr = nullptr) -> double {
 #endif
 
     char* legacyEnd = nullptr;
-    value = std::strtod(text, &legacyEnd);
+    value = xoj::util::strtodClassic(text, &legacyEnd);
     if (!endptr && legacyEnd != end) {
         std::string normalized(text);
         std::replace(normalized.begin(), normalized.end(), ',', '.');
         char* normalizedLegacyEnd = nullptr;
-        const double normalizedValue = std::strtod(normalized.c_str(), &normalizedLegacyEnd);
+        const double normalizedValue = xoj::util::strtodClassic(normalized.c_str(), &normalizedLegacyEnd);
         if (normalizedLegacyEnd == normalized.c_str() + normalized.size()) {
             return normalizedValue;
         }

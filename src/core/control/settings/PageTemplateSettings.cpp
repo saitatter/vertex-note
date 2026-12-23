@@ -3,6 +3,7 @@
 #include <sstream>  // for basic_istream, strings...
 
 #include "control/pagetype/PageTypeHandler.h"  // for PageTypeHandler
+#include "util/LocaleIndependentNumbers.h"
 
 using std::string;
 using std::stringstream;
@@ -84,8 +85,12 @@ auto PageTemplateSettings::parse(const std::string& tpl) -> bool {
             copyLastPageSize = value == "true";
         } else if (key == "size") {
             pos = value.find('x');
-            pageWidth = std::stod(value.substr(0, pos));
-            pageHeight = std::stod(value.substr(pos + 1));
+            const double width = xoj::util::strtodClassic(value.substr(0, pos).c_str());
+            const double height = pos == string::npos ? 0.0 : xoj::util::strtodClassic(value.substr(pos + 1).c_str());
+            if (width > 0.0 && height > 0.0) {
+                pageWidth = width;
+                pageHeight = height;
+            }
         } else if (key == "backgroundColor") {
             backgroundColor = Color(static_cast<uint32_t>(std::stoul(value.substr(1), nullptr, 16)));
         } else if (key == "backgroundType") {

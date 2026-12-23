@@ -5,6 +5,7 @@
 #include <sstream>  // for basic_ostream, oper...
 #include <utility>  // for move
 
+#include "util/LocaleIndependentNumbers.h"
 #include "util/serdesstream.h"
 #include "util/serializing/ObjectInputStream.h"   // for ObjectInputStream
 #include "util/serializing/ObjectOutputStream.h"  // for ObjectOutputStream
@@ -37,7 +38,7 @@ NoteFont::NoteFont(const char* description) {
     }
 
     if (results.size() > 2) {
-        this->size = atof(results[2].str().c_str());
+        this->size = xoj::util::strtodClassic(results[2].str().c_str());
     } else {
         this->size = 0;
     }
