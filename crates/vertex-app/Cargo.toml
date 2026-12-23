@@ -13,6 +13,7 @@ name = "vertex-note"
 path = "src/main.rs"
 
 [dependencies]
+vertex-edit.workspace = true
 vertex-render.workspace = true
 vertex-xopp.workspace = true
 anyhow = "1"

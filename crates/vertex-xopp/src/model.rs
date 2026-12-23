@@ -30,6 +30,8 @@ pub struct Document {
     /// PNG shown by file managers.
     pub preview: Option<Vec<u8>>,
     pub pdf: Option<PdfSource>,
+    /// Contents of the files that [`Audio::file`] refers to, if they are part of the document.
+    pub recordings: Vec<Recording>,
     pub pages: Vec<Page>,
 }
 
@@ -39,19 +41,12 @@ impl Document {
         if from == to {
             return;
         }
-        let pdf = self.pdf.iter_mut().map(|pdf| (&mut pdf.path, pdf.attached));
-        let images = self
-            .pages
-            .iter_mut()
-            .filter_map(|page| match &mut page.background {
-                Background::Image(image) => Some((&mut image.path, image.attached)),
-                _ => None,
-            });
-        for (path, attached) in pdf.chain(images) {
-            if !attached {
-                *path = from.join(&path);
-            }
+        if let Some(pdf) = &mut self.pdf
+            && !pdf.attached
+        {
+            pdf.path = from.join(&pdf.path);
         }
+        self.pages.iter_mut().for_each(|page| page.rebase(from, to));
     }
 }
 
@@ -74,6 +69,18 @@ pub struct Page {
     pub background: Background,
     pub background_name: Option<String>,
     pub layers: Vec<Layer>,
+}
+
+impl Page {
+    /// Keeps references intact when a document moves to another directory.
+    pub fn rebase(&mut self, from: &Path, to: &Path) {
+        if let Background::Image(image) = &mut self.background
+            && !image.attached
+            && from != to
+        {
+            image.path = from.join(&image.path);
+        }
+    }
 }
 
 /// White A4 paper with a single layer.
@@ -128,10 +135,22 @@ pub enum PaperStyle {
     IsoGraph,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
     pub name: Option<String>,
     pub elements: Vec<Arc<Element>>,
+    /// Is not part of documents: all layers are visible when opened.
+    pub visible: bool,
+}
+
+impl Default for Layer {
+    fn default() -> Self {
+        Self {
+            name: None,
+            elements: vec![],
+            visible: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -189,6 +208,13 @@ impl Default for Stroke {
             audio: None,
         }
     }
+}
+
+/// Recording that travels with the document.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recording {
+    pub name: String,
+    pub data: Arc<Vec<u8>>,
 }
 
 /// Position in a recording that was running while the element was created.

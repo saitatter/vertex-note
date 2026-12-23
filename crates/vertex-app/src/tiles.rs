@@ -10,8 +10,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex};
 
 use gpui::RenderImage;
+use vertex_edit::{Editor, Event, PageId};
 use vertex_render::{Area, Bitmap, Renderer};
-use vertex_xopp::{Document, Element, Page, Rect, Stroke};
+use vertex_xopp::{Element, Page, Rect, Stroke};
 
 /// Larger ones would share the memory of the graphics card less efficiently in GPUI.
 const TILE: u32 = 512;
@@ -22,7 +23,7 @@ const KEEP: f32 = 3.0 * AHEAD;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Key {
-    page: usize,
+    page: PageId,
     /// Bits of the scale, as floating point numbers cannot be hashed.
     scale: u32,
     column: u32,
@@ -65,7 +66,7 @@ impl View {
         }
     }
 
-    fn tiles(self, index: usize, page: &Page, scale: f32) -> impl Iterator<Item = Key> + use<> {
+    fn tiles(self, id: PageId, page: &Page, scale: f32) -> impl Iterator<Item = Key> + use<> {
         let whole = Area::page(page, scale);
         let range = |from: f32, length: f32, limit: u32| {
             let end = (from + length).ceil().clamp(0.0, limit as f32) as u32;
@@ -80,7 +81,7 @@ impl View {
         let rows = range(self.top, self.height, whole.height);
         rows.flat_map(move |row| {
             columns.clone().map(move |column| Key {
-                page: index,
+                page: id,
                 scale: scale.to_bits(),
                 column,
                 row,
@@ -263,9 +264,9 @@ pub struct Painted {
 pub struct Tiles {
     worker: Worker,
     tiles: HashMap<Key, Tile>,
-    changes: HashMap<usize, Vec<Change>>,
+    changes: HashMap<PageId, Vec<Change>>,
     /// What the worker gets, with the number of changes.
-    snapshots: HashMap<usize, (usize, Arc<Page>)>,
+    snapshots: HashMap<PageId, (usize, Arc<Page>)>,
     scale: u32,
     /// Scale of the tiles that are shown until those of the current scale are complete.
     substitute: Option<u32>,
@@ -277,9 +278,13 @@ pub struct Tiles {
 
 impl Tiles {
     /// Whatever arrives at the receiver has to be passed to [`Self::insert`].
-    pub fn new(document: &Document) -> (Self, async_channel::Receiver<Drawn>) {
+    pub fn new(editor: &Editor) -> (Self, async_channel::Receiver<Drawn>) {
         let (sender, results) = async_channel::unbounded();
-        let pdf = document.pdf.as_ref().and_then(|pdf| pdf.data.clone());
+        let pdf = editor
+            .document()
+            .pdf
+            .as_ref()
+            .and_then(|pdf| pdf.data.clone());
         let tiles = Self {
             worker: Worker::start(pdf, sender),
             tiles: HashMap::new(),
@@ -294,25 +299,37 @@ impl Tiles {
         (tiles, results)
     }
 
-    /// Has to be called whenever something on a page changes. `bounds` is `None` if they are not known.
-    pub fn changed(&mut self, page: usize, bounds: Option<Rect>) {
-        self.push(
-            page,
-            Change {
-                bounds,
-                added: None,
-            },
-        );
+    /// Has to be told about everything that happens to the document.
+    pub fn update(&mut self, event: Event) {
+        match event {
+            Event::Added(page, element) => {
+                let bounds = vertex_render::bounds(&element).ok();
+                let added = Some(element);
+                self.push(page, Change { bounds, added });
+            }
+            Event::Changed(page, elements) => {
+                for element in elements {
+                    let bounds = vertex_render::bounds(&element).ok();
+                    self.push(
+                        page,
+                        Change {
+                            bounds,
+                            added: None,
+                        },
+                    );
+                }
+            }
+            Event::Redraw(page) => self.push(
+                page,
+                Change {
+                    bounds: None,
+                    added: None,
+                },
+            ),
+        }
     }
 
-    /// Has to be called when an element is added on top of the others.
-    pub fn added(&mut self, page: usize, element: Arc<Element>) {
-        let bounds = vertex_render::bounds(&element).ok();
-        let added = Some(element);
-        self.push(page, Change { bounds, added });
-    }
-
-    fn push(&mut self, page: usize, change: Change) {
+    fn push(&mut self, page: PageId, change: Change) {
         let changes = self.changes.entry(page).or_default();
         changes.push(change);
         for (key, tile) in self.tiles.iter_mut().filter(|(key, _)| key.page == page) {
@@ -347,7 +364,7 @@ impl Tiles {
     }
 
     /// Requests what is missing, and forgets what is far away. `views` contains the window relative to every page.
-    pub fn prepare(&mut self, document: &Document, scale: f32, views: &[View]) {
+    pub fn prepare(&mut self, editor: &Editor, scale: f32, views: &[View]) {
         if scale.to_bits() != self.scale {
             // Zooming goes through many scales. Only a complete one is worth to be kept.
             if self.complete || self.substitute.is_none() {
@@ -355,30 +372,35 @@ impl Tiles {
             }
             self.scale = scale.to_bits();
         }
-        let pages = || document.pages.iter().zip(views).enumerate();
-        let mut visible = pages().flat_map(|(i, (page, view))| view.tiles(i, page, scale));
+        let pages = || {
+            let pages = editor.ids().iter().zip(editor.pages());
+            pages.zip(views).map(|((id, page), view)| (*id, page, view))
+        };
+        let mut visible = pages().flat_map(|(id, page, view)| view.tiles(id, page, scale));
         self.complete = visible.all(|key| self.tiles.contains_key(&key));
         if self.complete {
             self.substitute = None;
         }
 
         let kept: HashSet<Key> = pages()
-            .flat_map(|(i, (page, view))| view.grow(KEEP).tiles(i, page, scale))
+            .flat_map(|(id, page, view)| view.grow(KEEP).tiles(id, page, scale))
+            .collect();
+        let shown: HashSet<PageId> = pages()
+            .filter(|(id, page, view)| view.tiles(*id, page, scale).next().is_some())
+            .map(|(id, ..)| id)
             .collect();
         let substitute = self.substitute;
         let forgotten = self.tiles.extract_if(|key, _| {
-            let shown = |view: &View| view.tiles(0, &document.pages[key.page], scale).count() > 0;
-            let substitutes =
-                substitute == Some(key.scale) && views.get(key.page).is_some_and(shown);
+            let substitutes = substitute == Some(key.scale) && shown.contains(&key.page);
             !kept.contains(key) && !substitutes
         });
         let images = forgotten.filter_map(|(_, tile)| tile.image);
         self.unused.extend(images);
 
         let mut missing: Vec<(bool, f32, Key)> = pages()
-            .flat_map(|(i, (page, view))| {
-                let keys = view.grow(AHEAD).tiles(i, page, scale);
-                let visible: HashSet<_> = view.tiles(i, page, scale).collect();
+            .flat_map(|(id, page, view)| {
+                let keys = view.grow(AHEAD).tiles(id, page, scale);
+                let visible: HashSet<_> = view.tiles(id, page, scale).collect();
                 keys.map(move |key| (!visible.contains(&key), view.distance(&key), key))
             })
             .filter(|(_, _, key)| self.tiles.get(key).is_none_or(|tile| tile.outdated))
@@ -392,8 +414,9 @@ impl Tiles {
         if requested == self.requested {
             return;
         }
+        let sources: HashMap<_, _> = pages().map(|(id, page, _)| (id, page)).collect();
         let jobs = requested.iter().map(|&(key, revision)| {
-            let copy = || (revision, Arc::new(document.pages[key.page].clone()));
+            let copy = || (revision, Arc::new(sources[&key.page].clone()));
             let snapshot = self.snapshots.entry(key.page).or_insert_with(copy);
             if snapshot.0 != revision {
                 *snapshot = copy();
@@ -409,7 +432,7 @@ impl Tiles {
     }
 
     /// What there is of a page, from bottom to top.
-    pub fn images(&self, page: usize) -> Vec<Painted> {
+    pub fn images(&self, page: PageId) -> Vec<Painted> {
         let of_scale = |scale: u32| {
             let tiles = self.tiles.iter();
             tiles.filter(move |(key, _)| key.page == page && key.scale == scale)
@@ -461,20 +484,18 @@ mod tests {
     }
 
     struct Fixture {
-        document: Document,
+        editor: Editor,
         tiles: Tiles,
         results: async_channel::Receiver<Drawn>,
     }
 
     impl Fixture {
         fn new() -> Self {
-            let document = Document {
-                pages: vec![Page::default(), Page::default()],
-                ..Document::default()
-            };
-            let (tiles, results) = Tiles::new(&document);
+            let mut editor = Editor::new();
+            editor.insert_pages(1, vec![Page::default()]);
+            let (tiles, results) = Tiles::new(&editor);
             Self {
-                document,
+                editor,
                 tiles,
                 results,
             }
@@ -486,7 +507,7 @@ mod tests {
                 top: window.top - 5000.0,
                 ..window
             };
-            self.tiles.prepare(&self.document, scale, &[window, below]);
+            self.tiles.prepare(&self.editor, scale, &[window, below]);
         }
 
         /// Runs until nothing is missing.
@@ -499,32 +520,44 @@ mod tests {
             }
         }
 
+        fn edit(&mut self, edit: impl FnOnce(&mut Editor)) {
+            edit(&mut self.editor);
+            let events = self.editor.take_events();
+            events
+                .into_iter()
+                .for_each(|event| self.tiles.update(event));
+        }
+
         fn add(&mut self, element: Arc<Element>) {
-            self.tiles.added(0, element.clone());
-            self.document.pages[0].layers[0].elements.push(element);
+            self.edit(|editor| editor.add(0, "Write", vec![element]));
         }
 
         fn remove_first(&mut self) {
-            let element = self.document.pages[0].layers[0].elements.remove(0);
-            self.tiles.changed(0, vertex_render::bounds(&element).ok());
+            self.edit(|editor| {
+                editor.edit_page(0, "Erase", |page| drop(page.layers[0].elements.remove(0)));
+            });
         }
 
         /// Color on the first page, given in page units.
         fn color(&self, x: f64, y: f64) -> Option<[u8; 3]> {
-            self.tiles.images(0).into_iter().rev().find_map(|painted| {
-                let Area {
-                    left,
-                    top,
-                    width,
-                    height,
-                } = painted.area;
-                let pixel = |value: f64| (value * f64::from(painted.scale)) as u32;
-                let x = pixel(x).checked_sub(left).filter(|x| *x < width)?;
-                let y = pixel(y).checked_sub(top).filter(|y| *y < height)?;
-                let start = ((y * width + x) * 4) as usize;
-                let pixels = painted.image.as_bytes(0).unwrap();
-                Some([pixels[start + 2], pixels[start + 1], pixels[start]])
-            })
+            self.tiles
+                .images(self.editor.ids()[0])
+                .into_iter()
+                .rev()
+                .find_map(|painted| {
+                    let Area {
+                        left,
+                        top,
+                        width,
+                        height,
+                    } = painted.area;
+                    let pixel = |value: f64| (value * f64::from(painted.scale)) as u32;
+                    let x = pixel(x).checked_sub(left).filter(|x| *x < width)?;
+                    let y = pixel(y).checked_sub(top).filter(|y| *y < height)?;
+                    let start = ((y * width + x) * 4) as usize;
+                    let pixels = painted.image.as_bytes(0).unwrap();
+                    Some([pixels[start + 2], pixels[start + 1], pixels[start]])
+                })
         }
     }
 
@@ -543,7 +576,11 @@ mod tests {
             .collect();
         first.sort();
         assert_eq!(first, [(0, 0), (1, 0)]);
-        assert!(requested.iter().all(|(key, _)| key.page == 0));
+        assert!(
+            requested
+                .iter()
+                .all(|(key, _)| key.page == fixture.editor.ids()[0])
+        );
         assert_eq!(requested.len(), 3 * 2);
         assert_eq!(fixture.color(20.0, 20.0), None);
         fixture.settle(2.0, WINDOW);
@@ -614,6 +651,17 @@ mod tests {
     }
 
     #[test]
+    fn moved_pages_are_not_drawn_again() {
+        let mut fixture = Fixture::new();
+        fixture.add(stroke(100.0));
+        fixture.settle(1.0, WINDOW);
+        fixture.edit(|editor| editor.move_page(0, 1));
+        let page = fixture.editor.ids()[1];
+        assert_eq!(fixture.tiles.images(page).len(), 4);
+        assert!(fixture.tiles.tiles.values().all(|tile| !tile.outdated));
+    }
+
+    #[test]
     fn the_previous_zoom_level_is_shown_until_the_new_one_is_ready() {
         let mut fixture = Fixture::new();
         fixture.add(stroke(100.0));
@@ -625,6 +673,12 @@ mod tests {
         }
         fixture.settle(1.3, WINDOW);
         assert_eq!(fixture.color(50.0, 100.0), RED);
-        assert!(fixture.tiles.images(0).iter().all(|p| p.scale == 1.3));
+        assert!(
+            fixture
+                .tiles
+                .images(fixture.editor.ids()[0])
+                .iter()
+                .all(|p| p.scale == 1.3)
+        );
     }
 }

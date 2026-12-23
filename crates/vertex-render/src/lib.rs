@@ -107,7 +107,8 @@ pub struct Renderer {
 }
 
 fn elements(page: &Page) -> impl Iterator<Item = &Arc<Element>> {
-    page.layers.iter().flat_map(|layer| &layer.elements)
+    let visible = page.layers.iter().filter(|layer| layer.visible);
+    visible.flat_map(|layer| &layer.elements)
 }
 
 impl Renderer {

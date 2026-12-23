@@ -5191,9 +5191,19 @@ dependencies = [
  "gpui_platform",
  "image",
  "raw-window-handle",
+ "vertex-edit",
  "vertex-render",
  "vertex-xopp",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "vertex-edit"
+version = "0.4.0-alpha.0"
+dependencies = [
+ "vertex-geometry",
+ "vertex-render",
+ "vertex-xopp",
 ]
 
 [[package]]

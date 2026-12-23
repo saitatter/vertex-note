@@ -11,7 +11,8 @@ documents can be opened in either of them at any time.
 | `vertex-geometry` | Geometry objects, constraint solver, snapping | nothing |
 | `vertex-xopp` | Document model, reading and writing `.xopp`/`.xoj` | `vertex-geometry` |
 | `vertex-render` | Draws pages, or parts of them, into bitmaps on the CPU | `vertex-xopp` |
-| `vertex-app` | Undo history, tools, GPUI window | all of the above |
+| `vertex-edit` | Undo history, tools, and selections | `vertex-render` |
+| `vertex-app` | GPUI window | all of the above |
 
 Only `vertex-app` knows about GPUI. This is deliberate: the API of GPUI is not stable yet, and
 everything below the window can be tested without one, and be reused for export, thumbnails or another toolkit.
@@ -44,7 +45,6 @@ images, geometry (display only), pen with pressure (Windows), highlighter, strok
 
 Known gaps in what exists:
 
-- Audio recordings inside of zip documents are not kept. Such documents count as damaged for the rule above.
 - Text uses the line height of `cosmic-text`, not of Pango, so long texts are slightly off.
 - The shell was only tested on Windows, and pens only with injected input rather than real hardware.
 
@@ -52,7 +52,7 @@ Known gaps in what exists:
 
 Each step is a pull request of its own, with tests. The C++ code only receives fixes in the meantime.
 
-1. **Foundation:** autosave and recovery after a crash, audio recordings kept in zip documents.
+1. **Foundation:** autosave and recovery after a crash.
 2. **Everyday writing:** selection with moving, scaling, copying and pasting; an eraser that cuts strokes; free choice
    of colors and widths; page operations and backgrounds; layers; editing of text and images; settings; touch
    gestures with palm rejection. Done when notes can be taken for a week without the Qt application.

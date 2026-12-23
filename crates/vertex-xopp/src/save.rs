@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use std::collections::HashMap;
 use std::fmt::{self, Write as _};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -33,12 +34,9 @@ impl std::error::Error for SaveError {}
 ///
 /// Every file is replaced atomically, the document itself last: whatever goes wrong, the previous version survives.
 pub fn save(document: &Document, path: &Path) -> Result<(), SaveError> {
-    let (xml, attachments) = serialize(document);
+    let (xml, attachments) = serialize(document, Some(path));
     for (name, data) in attachments {
-        let mut target = path.as_os_str().to_owned();
-        target.push(".");
-        target.push(name);
-        replace(Path::new(&target), data)?;
+        replace(&attachment_path(path, &name), data)?;
     }
     let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
     let compressed = gzip.write_all(xml.as_bytes()).and_then(|()| gzip.finish());
@@ -72,7 +70,7 @@ fn replace(path: &Path, data: &[u8]) -> Result<(), SaveError> {
 
 /// The uncompressed document.
 pub fn to_xml(document: &Document) -> String {
-    serialize(document).0
+    serialize(document, None).0
 }
 
 /// Like C's `%.8g`, the precision Xournal++ uses throughout the format.
@@ -167,20 +165,45 @@ fn rect(tag: Tag, rect: &Rect) -> Tag {
         .attr("bottom", number(rect.bottom))
 }
 
-fn audio(tag: Tag, audio: &Option<Audio>) -> Tag {
+fn audio(tag: Tag, audio: &Option<Audio>, recordings: &Recordings) -> Tag {
     match audio {
         Some(audio) => tag
             .attr("ts", audio.timestamp_ms.to_string())
-            .attr("fn", &audio.file),
+            .attr("fn", recordings.get(&*audio.file).unwrap_or(&audio.file)),
         None => tag,
     }
 }
 
+fn attachment_path(document: &Path, name: &str) -> PathBuf {
+    let mut path = document.as_os_str().to_owned();
+    path.push(".");
+    path.push(name);
+    path.into()
+}
+
+/// Names of the recordings within the document, and what elements refer to instead once it is saved.
+type Recordings<'a> = HashMap<&'a str, String>;
+
 type Attachments<'a> = Vec<(String, &'a [u8])>;
 
-fn serialize(document: &Document) -> (String, Attachments<'_>) {
+/// `path` is where the document will be. Elements cannot refer to embedded recordings without it.
+fn serialize<'a>(document: &'a Document, path: Option<&Path>) -> (String, Attachments<'a>) {
     let mut out = String::from("<?xml version=\"1.0\" standalone=\"no\"?>\n");
     let mut attachments: Attachments = vec![];
+    let mut recordings = Recordings::new();
+    for recording in &document.recordings {
+        let name = recording.name.rsplit(['/', '\\']).next();
+        let mut name = name.unwrap_or_default().to_owned();
+        while attachments.iter().any(|(other, _)| *other == name) {
+            name.insert(0, '_');
+        }
+        if let Some(path) = path {
+            let path = attachment_path(path, &name);
+            let path = std::path::absolute(&path).unwrap_or(path);
+            recordings.insert(&recording.name, file_name(&path));
+        }
+        attachments.push((name, recording.data.as_slice()));
+    }
     Tag::new("xournal")
         .attr(NAMESPACE_ATTR, NAMESPACE_URI)
         .attr("creator", concat!("VertexNote ", env!("CARGO_PKG_VERSION")))
@@ -271,7 +294,7 @@ fn serialize(document: &Document) -> (String, Attachments<'_>) {
             }
             tag.open(&mut out);
             for element in &layer.elements {
-                write_element(&mut out, element);
+                write_element(&mut out, element, &recordings);
             }
             out.push_str("</layer>\n");
         }
@@ -292,7 +315,7 @@ fn file_name(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn stroke_tag(stroke: &Stroke) -> Tag {
+fn stroke_tag(stroke: &Stroke, recordings: &Recordings) -> Tag {
     let alpha = if stroke.tool == Tool::Highlighter {
         0x7f
     } else {
@@ -302,6 +325,7 @@ fn stroke_tag(stroke: &Stroke) -> Tag {
     let mut tag = audio(
         Tag::new("stroke").attr("tool", stroke.tool.name()),
         &stroke.audio,
+        recordings,
     )
     .attr("color", color(stroke.color, alpha))
     .attr("width", numbers(widths));
@@ -322,10 +346,10 @@ fn stroke_tag(stroke: &Stroke) -> Tag {
     tag
 }
 
-fn write_element(out: &mut String, element: &Element) {
+fn write_element(out: &mut String, element: &Element, recordings: &Recordings) {
     let points = |stroke: &Stroke| numbers(stroke.points.iter().flatten().copied());
     match element {
-        Element::Stroke(stroke) => stroke_tag(stroke).content(out, &points(stroke)),
+        Element::Stroke(stroke) => stroke_tag(stroke, recordings).content(out, &points(stroke)),
         Element::Text(text) => {
             let tag = Tag::new("text")
                 .attr("font", &text.font)
@@ -333,7 +357,7 @@ fn write_element(out: &mut String, element: &Element) {
                 .attr("x", number(text.x))
                 .attr("y", number(text.y))
                 .attr("color", color(text.color, 0xff));
-            audio(tag, &text.audio).content(out, &escape(&text.text, false));
+            audio(tag, &text.audio, recordings).content(out, &escape(&text.text, false));
         }
         Element::Image(image) => {
             rect(Tag::new("image"), &image.rect).content(out, &STANDARD.encode(&image.data));
@@ -344,9 +368,10 @@ fn write_element(out: &mut String, element: &Element) {
         }
         Element::Geometry(geometry) => {
             for (index, stroke) in geometry.fallback_strokes().iter().enumerate() {
+                let tag = stroke_tag(stroke, recordings);
                 let tag = match index {
-                    0 => stroke_tag(stroke).attrs(geometry::attributes(&geometry.object)),
-                    _ => stroke_tag(stroke).attr(FALLBACK_PART_ATTR, "true"),
+                    0 => tag.attrs(geometry::attributes(&geometry.object)),
+                    _ => tag.attr(FALLBACK_PART_ATTR, "true"),
                 };
                 tag.content(out, &points(stroke));
             }

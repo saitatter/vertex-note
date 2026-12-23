@@ -330,7 +330,18 @@ impl Loader<'_> {
             (Some(Node::Document), "title") => Node::Title,
             (Some(Node::Document), "preview") => Node::Preview(String::new()),
             (Some(Node::Document), "audio") => {
-                self.warn("Embedded audio recordings are not supported yet and would be lost");
+                if let Some(name) = attrs.get("fn")
+                    && let Some(data) = self.attachment(name)
+                {
+                    let recording = Recording {
+                        name: name.to_owned(),
+                        data: Arc::new(data),
+                    };
+                    self.document
+                        .get_or_insert_default()
+                        .recordings
+                        .push(recording);
+                }
                 Node::Leaf
             }
             (Some(Node::Document), "page") => Node::Page(Page {
@@ -360,7 +371,7 @@ impl Loader<'_> {
             }
             (Some(Node::Page(_)), "layer") => Node::Layer(Layer {
                 name: attrs.get("name").map(str::to_owned),
-                elements: vec![],
+                ..Layer::default()
             }),
             (Some(Node::Layer(_)), "timestamp") => {
                 self.audio = self.audio(attrs);

@@ -14,6 +14,7 @@ publish = false
 vertex-geometry = { path = "crates/vertex-geometry" }
 vertex-xopp = { path = "crates/vertex-xopp" }
 vertex-render = { path = "crates/vertex-render" }
+vertex-edit = { path = "crates/vertex-edit" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

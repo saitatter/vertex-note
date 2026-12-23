@@ -154,6 +154,28 @@ fn failed_saves_keep_the_previous_version() {
 }
 
 #[test]
+fn recordings_are_kept() {
+    let audio = |document: &Document| match elements(document).next() {
+        Some(Element::Stroke(stroke)) => stroke.audio.clone().unwrap(),
+        _ => panic!(),
+    };
+    let original = open("packaged_xopp/audioAttachment/new.xopp");
+    assert_eq!(original.warnings, Vec::<String>::new());
+    assert!(original.safe_to_overwrite);
+    let contents = std::fs::read(fixture("packaged_xopp/audioAttachment/test.ogg")).unwrap();
+    assert_eq!(*original.document.recordings[0].data, contents);
+    assert_eq!(audio(&original.document).file, "attachments/test.ogg");
+
+    let dir = temp_dir("recordings");
+    save(&original.document, &dir.join("a.xopp")).unwrap();
+    let copy = load(&dir.join("a.xopp")).unwrap();
+    let file = audio(&copy.document).file;
+    assert_eq!(Path::new(&file), dir.join("a.xopp.test.ogg"));
+    assert_eq!(std::fs::read(file).unwrap(), contents);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn legacy_and_damaged_files_are_never_overwritten() {
     assert!(open("load/strokes.xopp").safe_to_overwrite);
     let legacy = wrap("").replace("creator=\"t\" fileversion=\"4\"", "version=\"0.4.8\"");

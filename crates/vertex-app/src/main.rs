@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod editor;
 mod pen;
 mod tiles;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use editor::{Draft, Editor};
 use gpui::*;
 use tiles::{Tiles, View};
+use vertex_edit::{Draft, Editor};
 use vertex_xopp::{Background, Color, Element, Stroke as Ink, Tool};
 
 actions!(
@@ -121,7 +120,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Tiles, Task<()>) {
-        let (tiles, results) = Tiles::new(&editor.document);
+        let (tiles, results) = Tiles::new(editor);
         let task = cx.spawn_in(window, async move |this, cx| {
             while let Ok(drawn) = results.recv().await {
                 let insert = |shell: &mut Self, cx: &mut Context<Self>| {
@@ -255,7 +254,7 @@ impl Shell {
     fn layout(&self) -> Vec<Bounds<Pixels>> {
         let scale = self.page_scale();
         let mut top = PAGE_GAP;
-        let pages = &self.editor.document.pages;
+        let pages = self.editor.pages();
         let place = pages.iter().map(|page| {
             let (width, height) = (page.width as f32 * scale, page.height as f32 * scale);
             let left = (self.canvas.size.width.as_f32() - width) / 2.0;
@@ -335,7 +334,11 @@ impl Shell {
             })
             .collect();
         let scale = self.page_scale() * factor;
-        self.tiles.prepare(&self.editor.document, scale, &views);
+        let events = self.editor.take_events();
+        events
+            .into_iter()
+            .for_each(|event| self.tiles.update(event));
+        self.tiles.prepare(&self.editor, scale, &views);
         for image in self.tiles.take_unused() {
             cx.drop_image(image, Some(window));
         }
@@ -348,15 +351,20 @@ impl Shell {
         let visible = visible.filter(|(_, bounds)| bounds.intersects(&view));
         let painted = visible.map(|(index, bounds)| {
             let origin = canvas.origin + bounds.origin;
-            let images = self.tiles.images(index).into_iter().map(|painted| {
-                let area = painted.area;
-                let length = |pixels: u32| px(pixels as f32 / painted.scale * self.page_scale());
-                let bounds = Bounds {
-                    origin: origin + point(length(area.left), length(area.top)),
-                    size: size(length(area.width), length(area.height)),
-                };
-                (bounds, painted.image)
-            });
+            let images = self
+                .tiles
+                .images(self.editor.ids()[index])
+                .into_iter()
+                .map(|painted| {
+                    let area = painted.area;
+                    let length =
+                        |pixels: u32| px(pixels as f32 / painted.scale * self.page_scale());
+                    let bounds = Bounds {
+                        origin: origin + point(length(area.left), length(area.top)),
+                        size: size(length(area.width), length(area.height)),
+                    };
+                    (bounds, painted.image)
+                });
             let draft = self.draft.as_ref().filter(|draft| draft.page == index);
             let ink = draft.map(|draft| {
                 (
@@ -364,7 +372,7 @@ impl Shell {
                     ink_color(&draft.stroke),
                 )
             });
-            let paper = match self.editor.document.pages[index].background {
+            let paper = match self.editor.pages()[index].background {
                 Background::Solid { color, .. } => color,
                 _ => Color::WHITE,
             };
@@ -389,6 +397,7 @@ impl Shell {
     ) {
         self.finish(cx);
         self.erasing = eraser || self.tool == Tool::Eraser;
+        self.editor.begin_group();
         if self.erasing {
             return self.erase(position, cx);
         }
@@ -420,13 +429,13 @@ impl Shell {
 
     fn finish(&mut self, cx: &mut Context<Self>) {
         self.erasing = false;
+        self.editor.end_group();
         let Some(draft) = self.draft.take() else {
             return;
         };
         let (page, stroke) = draft.finish();
         let element = Arc::new(Element::Stroke(stroke));
-        self.tiles.added(page, element.clone());
-        self.editor.add(page, element);
+        self.editor.add(page, "Write", vec![element]);
         cx.notify();
     }
 
@@ -435,9 +444,7 @@ impl Shell {
             return;
         };
         while let Some(stroke) = self.editor.stroke_at(page, point, ERASER_RADIUS) {
-            let removed = self.editor.remove(stroke);
-            self.tiles
-                .changed(page, vertex_render::bounds(&removed).ok());
+            self.editor.replace("Erase", stroke, vec![]);
             cx.notify();
         }
     }
@@ -456,24 +463,16 @@ impl Shell {
         }
     }
 
-    fn step_history(&mut self, change: Option<(usize, Arc<Element>)>, cx: &mut Context<Self>) {
-        if let Some((page, element)) = change {
-            self.tiles
-                .changed(page, vertex_render::bounds(&element).ok());
-            cx.notify();
-        }
-    }
-
     fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
         self.finish(cx);
-        let change = self.editor.undo();
-        self.step_history(change, cx);
+        self.editor.undo();
+        cx.notify();
     }
 
     fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
         self.finish(cx);
-        let change = self.editor.redo();
-        self.step_history(change, cx);
+        self.editor.redo();
+        cx.notify();
     }
 
     /// Zooms while keeping the point under `anchor` (relative to the canvas) in place.
@@ -586,7 +585,7 @@ impl Shell {
             } else {
                 ""
             },
-            self.editor.document.pages.len(),
+            self.editor.pages().len(),
             self.zoom * 100.0,
             self.status,
         )
