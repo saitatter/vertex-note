@@ -74,9 +74,8 @@ auto bundledQtNamedIcon(std::string_view logicalName) -> QIcon {
 }
 
 auto themeSymbolicIcon(std::string_view iconBaseName) -> QIcon {
-    const fs::path symbolicPath =
-            fs::path("C:/msys64/mingw64/share/icons/Adwaita/symbolic/actions") /
-            (std::string(iconBaseName) + "-symbolic.svg");
+    const fs::path symbolicPath = fs::path("C:/msys64/ucrt64/share/icons/Adwaita/symbolic/actions") /
+                                  (std::string(iconBaseName) + "-symbolic.svg");
     if (fs::exists(symbolicPath)) {
         return QIcon(QString::fromStdString(symbolicPath.string()));
     }

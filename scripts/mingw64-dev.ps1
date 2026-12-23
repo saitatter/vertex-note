@@ -15,10 +15,10 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $escapedRepoRoot = $repoRoot.Replace("'", "'\''")
 $repoUnix = (& $bash -lc "cygpath -u '$escapedRepoRoot'").Trim()
 
-function Invoke-Mingw64 {
+function Invoke-Ucrt64 {
     param([Parameter(Mandatory = $true)][string] $Command)
 
-    $prefix = "export MSYSTEM=MINGW64; export PATH=/mingw64/bin:/usr/bin:`$PATH; export XDG_DATA_DIRS=/mingw64/share:/usr/local/share:/usr/share; cd '$repoUnix'"
+    $prefix = "export MSYSTEM=UCRT64; export PATH=/ucrt64/bin:/usr/bin:`$PATH; export XDG_DATA_DIRS=/ucrt64/share:/usr/local/share:/usr/share; cd '$repoUnix'"
     & $bash -lc "$prefix && $Command"
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
@@ -26,15 +26,15 @@ function Invoke-Mingw64 {
 }
 
 function Configure-VertexNoteQt {
-    Invoke-Mingw64 "cmake -S . -B build/mingw64-qt -G Ninja -DENABLE_GTEST=ON -DDOWNLOAD_GTEST=ON -DENABLE_QT_SHELL=ON -DCMAKE_PREFIX_PATH=/mingw64"
+    Invoke-Ucrt64 "cmake -S . -B build/ucrt64-qt -G Ninja -DENABLE_GTEST=ON -DDOWNLOAD_GTEST=ON -DENABLE_QT_SHELL=ON -DCMAKE_PREFIX_PATH=/ucrt64"
 }
 
 function Build-VertexNoteQt {
-    Invoke-Mingw64 "cmake --build build/mingw64-qt --target vertexnote-qt-shell"
+    Invoke-Ucrt64 "cmake --build build/ucrt64-qt --target vertexnote-qt-shell"
 }
 
 function Build-TestsQt {
-    Invoke-Mingw64 "cmake --build build/mingw64-qt --target test-units"
+    Invoke-Ucrt64 "cmake --build build/ucrt64-qt --target test-units"
 }
 
 switch ($Task) {
@@ -55,33 +55,33 @@ switch ($Task) {
     "test" {
         Configure-VertexNoteQt
         Build-TestsQt
-        Invoke-Mingw64 "./build/mingw64-qt/test/test-units.exe"
+        Invoke-Ucrt64 "./build/ucrt64-qt/test/test-units.exe"
     }
     "vertex-tests" {
         Configure-VertexNoteQt
         Build-TestsQt
-        Invoke-Mingw64 "./build/mingw64-qt/test/test-units.exe --gtest_filter='VertexNote*'"
+        Invoke-Ucrt64 "./build/ucrt64-qt/test/test-units.exe --gtest_filter='VertexNote*'"
     }
     "run" {
         Configure-VertexNoteQt
         Build-VertexNoteQt
-        Invoke-Mingw64 "./build/mingw64-qt/vertex-note-qt-shell.exe"
+        Invoke-Ucrt64 "./build/ucrt64-qt/vertex-note-qt-shell.exe"
     }
     "run-qt" {
         Configure-VertexNoteQt
         Build-VertexNoteQt
-        Invoke-Mingw64 "./build/mingw64-qt/vertex-note-qt-shell.exe"
+        Invoke-Ucrt64 "./build/ucrt64-qt/vertex-note-qt-shell.exe"
     }
     "all" {
         Configure-VertexNoteQt
         Build-VertexNoteQt
         Build-TestsQt
-        Invoke-Mingw64 "./build/mingw64-qt/test/test-units.exe"
+        Invoke-Ucrt64 "./build/ucrt64-qt/test/test-units.exe"
     }
     "all-qt" {
         Configure-VertexNoteQt
         Build-VertexNoteQt
         Build-TestsQt
-        Invoke-Mingw64 "./build/mingw64-qt/test/test-units.exe"
+        Invoke-Ucrt64 "./build/ucrt64-qt/test/test-units.exe"
     }
 }
