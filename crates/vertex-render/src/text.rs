@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use cosmic_text::{
-    Attrs, Buffer, CacheKey, CacheKeyFlags, Color, Family, FontSystem, Metrics, Shaping, Style,
-    SwashCache, Weight,
+    Attrs, Buffer, CacheKey, CacheKeyFlags, Color, Family, FontSystem, LayoutGlyph, Metrics,
+    Shaping, Style, SwashCache, Weight,
 };
 use tiny_skia::{Pixmap, PremultipliedColorU8};
 use vertex_xopp::{Rect, Text};
@@ -32,6 +32,53 @@ fn parse_font(description: &str) -> (String, Weight, Style) {
         words.pop();
     }
     (words.join(" "), weight, style)
+}
+
+pub type FontId = cosmic_text::fontdb::ID;
+
+/// What the description of a font means.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Font {
+    pub family: String,
+    pub weight: u16,
+    pub italic: bool,
+}
+
+pub fn font(description: &str) -> Font {
+    let (family, weight, style) = parse_font(description);
+    let family = match family.to_ascii_lowercase().as_str() {
+        "sans" => "sans-serif".to_owned(),
+        "mono" => "monospace".to_owned(),
+        _ => family,
+    };
+    Font {
+        family,
+        weight: weight.0,
+        italic: style != Style::Normal,
+    }
+}
+
+/// Glyphs of the same font next to each other.
+#[derive(Clone, Debug)]
+pub struct Run {
+    pub font: FontId,
+    pub weight: u16,
+    pub size: f32,
+    /// Whether the font has no italic letters, so that upright ones are used instead.
+    pub slanted: bool,
+    /// Where the base line starts on the page.
+    pub start: [f32; 2],
+    pub text: String,
+    pub glyphs: Vec<Glyph>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Glyph {
+    pub id: u16,
+    pub advance: f32,
+    pub offset: [f32; 2],
+    /// Part of [`Run::text`].
+    pub range: std::ops::Range<usize>,
 }
 
 impl Default for TextRenderer {
@@ -93,6 +140,61 @@ impl TextRenderer {
             right: text.x + f64::from(width),
             bottom: text.y + f64::from(height),
         }
+    }
+
+    /// The height of the base line of every line.
+    pub fn base_lines(&mut self, text: &Text) -> Vec<f64> {
+        let size = (text.size as f32).clamp(0.5, 4096.0);
+        let buffer = self.layout(text, size);
+        let mut lines = vec![];
+        for run in buffer.layout_runs() {
+            if lines.len() <= run.line_i {
+                lines.push(text.y + f64::from(run.line_y));
+            }
+        }
+        lines
+    }
+
+    /// The glyphs of a text, for formats that contain fonts.
+    pub fn runs(&mut self, text: &Text) -> Vec<Run> {
+        let size = (text.size as f32).clamp(0.5, 4096.0);
+        let buffer = self.layout(text, size);
+        let mut runs = vec![];
+        for line in buffer.layout_runs() {
+            let same = |a: &LayoutGlyph, b: &LayoutGlyph| {
+                (a.font_id, a.font_weight, a.cache_key_flags)
+                    == (b.font_id, b.font_weight, b.cache_key_flags)
+            };
+            for glyphs in line.glyphs.chunk_by(same) {
+                let first = &glyphs[0];
+                let slanted = first.cache_key_flags.contains(CacheKeyFlags::FAKE_ITALIC);
+                let glyphs = glyphs.iter().map(|glyph| Glyph {
+                    id: glyph.glyph_id,
+                    advance: glyph.w,
+                    offset: [
+                        glyph.x_offset * glyph.font_size,
+                        glyph.y_offset * glyph.font_size,
+                    ],
+                    range: glyph.start..glyph.end,
+                });
+                runs.push(Run {
+                    font: first.font_id,
+                    weight: first.font_weight.0,
+                    size,
+                    slanted,
+                    start: [text.x as f32 + first.x, text.y as f32 + line.line_y],
+                    text: line.text.to_owned(),
+                    glyphs: glyphs.collect(),
+                });
+            }
+        }
+        runs
+    }
+
+    /// The contents of a font file, and the number of the font in it.
+    pub fn font_file(&self, font: FontId) -> Option<(Vec<u8>, u32)> {
+        let read = |data: &[u8], index: u32| (data.to_vec(), index);
+        self.fonts.db().with_face_data(font, read)
     }
 
     pub(crate) fn draw(&mut self, target: &mut Pixmap, text: &Text, view: View) {

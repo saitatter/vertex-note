@@ -1,0 +1,20 @@
+[package]
+name = "vertex-export"
+description = "Writes VertexNote pages as PDF, SVG, and PNG"
+license = "AGPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+vertex-render.workspace = true
+vertex-xopp.workspace = true
+base64 = "0.22"
+krilla = { version = "0.8", features = ["pdf"] }
+thiserror = "2"
+tiny-skia = "0.12"
+
+[lints]
+workspace = true

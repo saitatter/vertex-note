@@ -2,7 +2,7 @@
 //! Draws document pages into bitmaps, on the CPU and without any UI toolkit.
 
 mod cache;
-mod paper;
+pub mod paper;
 mod reading;
 mod text;
 
@@ -23,7 +23,7 @@ use tiny_skia::{
 use vertex_xopp::{Background, Cap, Color, Document, Element, Geometry, Page, Rect, Stroke, Tool};
 
 /// Opacity of highlighter strokes.
-const HIGHLIGHTER_ALPHA: u8 = 120;
+pub const HIGHLIGHTER_ALPHA: u8 = 120;
 /// In pixels. Anything thinner has gaps.
 const MIN_SEGMENT_WIDTH: f32 = 0.3;
 const CONSTRUCTION_DASHES: [f32; 2] = [4.0, 3.0];
@@ -34,9 +34,9 @@ const PDF_BLOCK: u32 = 2048;
 /// Formulas are scaled up beyond this width.
 const MAX_TEX_WIDTH: f64 = 4096.0;
 
-/// Premultiplied RGBA bitmap.
 pub use reading::{Character, Content, Entry, Gap, Link, Target};
-pub use text::TextRenderer;
+pub use text::{Font, FontId, Glyph, Run, TextRenderer, font};
+/// Premultiplied RGBA bitmap.
 pub use tiny_skia::Pixmap as Bitmap;
 
 /// Part of a page, in pixels at the scale it is drawn with.
@@ -156,7 +156,10 @@ impl Renderer {
     fn element(&mut self, target: &mut Pixmap, element: &Arc<Element>, view: View) {
         match &**element {
             Element::Stroke(stroke) => stroke_onto(target, stroke, view),
-            Element::Geometry(geometry) => draw_geometry(target, geometry, view),
+            Element::Geometry(geometry) => {
+                let strokes = geometry_strokes(geometry);
+                strokes.iter().for_each(|s| stroke_onto(target, s, view));
+            }
             Element::Text(text) => {
                 let renderer = self.text.get_or_insert_with(text::TextRenderer::new);
                 renderer.draw(target, text, view);
@@ -555,7 +558,8 @@ fn stroke_onto(target: &mut Pixmap, stroke: &Stroke, view: View) {
     }
 }
 
-fn draw_geometry(target: &mut Pixmap, geometry: &Geometry, view: View) {
+/// What geometry looks like.
+pub fn geometry_strokes(geometry: &Geometry) -> Vec<Stroke> {
     let construction = geometry
         .object
         .edges()
@@ -563,10 +567,12 @@ fn draw_geometry(target: &mut Pixmap, geometry: &Geometry, view: View) {
         .map(|edge| edge.kind.is_construction());
     let edges = geometry.fallback_strokes().len() - geometry.object.edges().len();
     let construction = std::iter::repeat_n(false, edges).chain(construction);
-    for (mut stroke, construction) in geometry.fallback_strokes().into_iter().zip(construction) {
+    let strokes = geometry.fallback_strokes().into_iter().zip(construction);
+    let strokes = strokes.map(|(mut stroke, construction)| {
         if construction {
             stroke.dashes = CONSTRUCTION_DASHES.map(f64::from).to_vec();
         }
-        stroke_onto(target, &stroke, view);
-    }
+        stroke
+    });
+    strokes.collect()
 }
