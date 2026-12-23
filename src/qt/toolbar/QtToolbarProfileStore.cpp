@@ -6,12 +6,12 @@
 
 #include "QtToolbarProfileStore.h"
 
+#include <QSettings>
+#include <QStringList>
 #include <string>
 #include <utility>
 
-#include <QSettings>
-#include <QStringList>
-
+#include "QtAppSettings.h"
 #include "config-paths.h"
 
 auto isGtkParityProfileId(std::string_view profileId) -> bool { return profileId == QT_GTK_PARITY_PROFILE_ID; }
@@ -58,7 +58,7 @@ auto splitToolbarTokens(const QString& text) -> std::vector<std::string> {
 }
 
 auto customToolbarProfileFromSettings() -> std::optional<QtToolbarProfile> {
-    QSettings settings(QStringLiteral("VertexNote"), QStringLiteral("VertexNoteQtShell"));
+    QtAppSettings settings;
     QtToolbarProfile profile;
     profile.id = std::string(QT_CUSTOM_PROFILE_ID);
     profile.displayName = std::string(QT_CUSTOM_PROFILE_ID);
@@ -76,7 +76,7 @@ auto customToolbarProfileFromSettings() -> std::optional<QtToolbarProfile> {
 }
 
 void saveCustomToolbarProfileToSettings(const QtToolbarProfile& profile) {
-    QSettings settings(QStringLiteral("VertexNote"), QStringLiteral("VertexNoteQtShell"));
+    QtAppSettings settings;
     for (const auto key: QT_TOOLBAR_KEYS) {
         const auto* items = profile.itemsFor(key);
         settings.setValue(QStringLiteral("toolbar/custom/%1").arg(QString::fromUtf8(key.data(), static_cast<int>(key.size()))),

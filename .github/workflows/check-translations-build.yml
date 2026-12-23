@@ -2,7 +2,7 @@ name: Check translations build
 
 on:
   pull_request:
-    branches: [ "master", "release-*"]
+    branches: [ "main", "release-*" ]
     paths:
       - 'po/vertex-note.pot'
       - 'po/*.po'

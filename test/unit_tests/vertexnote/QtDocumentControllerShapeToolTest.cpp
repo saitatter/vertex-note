@@ -1,6 +1,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
@@ -9,13 +10,14 @@
 #include <config-test.h>
 #include <gtest/gtest.h>
 
-#include "QtDocumentController.h"
-#include "QtToolState.h"
 #include "vertexnote/geometry/GeometryElement.h"
 #include "vertexnote/geometry/GeometryIdGenerator.h"
 #include "vertexnote/geometry/GeometryProjection.h"
 #include "vertexnote/geometry/SurfaceMesh.h"
 #include "view/render/Renderers.h"
+
+#include "QtDocumentController.h"
+#include "QtToolState.h"
 
 namespace {
 
@@ -1510,7 +1512,7 @@ TEST(VertexNoteQtDocumentControllerShapeTools, createsLegacyInstrumentStrokesFor
                                                        {192.0, 102.0}, {205.0, 104.0}, {216.0, 110.0}},
                                                       Colors::red, 1.5, "dash"));
 
-    const auto& page = controller.snapshotPages().front();
+    const auto page = controller.snapshotPages().front();
     EXPECT_EQ(2U, strokeCount(page));
     const auto& compassStroke = lastStroke(page);
     EXPECT_EQ(Colors::red, compassStroke.color);
@@ -1574,20 +1576,88 @@ TEST(VertexNoteQtDocumentControllerShapeTools, resizesPageWithUndoRedo) {
     QtDocumentController controller;
     constexpr std::size_t PageIndex = 0U;
 
-    const auto& before = controller.snapshotPages().front();
+    const auto before = controller.snapshotPages().front();
     EXPECT_TRUE(controller.canResizePage(PageIndex));
     ASSERT_TRUE(controller.resizePage(PageIndex, 842.0, 595.0));
-    const auto& resized = controller.snapshotPages().front();
+    const auto resized = controller.snapshotPages().front();
     EXPECT_DOUBLE_EQ(842.0, resized.width);
     EXPECT_DOUBLE_EQ(595.0, resized.height);
 
     ASSERT_TRUE(controller.undo());
-    const auto& undone = controller.snapshotPages().front();
+    const auto undone = controller.snapshotPages().front();
     EXPECT_DOUBLE_EQ(before.width, undone.width);
     EXPECT_DOUBLE_EQ(before.height, undone.height);
 
     ASSERT_TRUE(controller.redo());
-    const auto& redone = controller.snapshotPages().front();
+    const auto redone = controller.snapshotPages().front();
     EXPECT_DOUBLE_EQ(842.0, redone.width);
     EXPECT_DOUBLE_EQ(595.0, redone.height);
+}
+
+TEST(QtDocumentControllerSaveTest, tracksUnsavedEditsPerDocument) {
+    QtDocumentController controller;
+    EXPECT_FALSE(controller.hasUnsavedEdits());
+    ASSERT_TRUE(controller.resizePage(0U, 842.0, 595.0));
+    EXPECT_TRUE(controller.hasUnsavedEdits());
+
+    std::string error;
+    const auto path = std::filesystem::temp_directory_path() / "vertexnote-unsaved-edits-test.xopp";
+    ASSERT_TRUE(controller.saveDocument(path, &error)) << error;
+    EXPECT_FALSE(controller.hasUnsavedEdits());
+    ASSERT_TRUE(controller.undo());
+    EXPECT_TRUE(controller.hasUnsavedEdits());
+
+    // The history of a document must not be applied to the next one.
+    ASSERT_TRUE(controller.loadFrom(path, &error)) << error;
+    EXPECT_FALSE(controller.hasUnsavedEdits());
+    EXPECT_FALSE(controller.canUndo());
+    EXPECT_FALSE(controller.canRedo());
+
+    ASSERT_TRUE(controller.resizePage(0U, 100.0, 100.0));
+    controller.newBlankDocument();
+    EXPECT_FALSE(controller.hasUnsavedEdits());
+    EXPECT_FALSE(controller.canUndo());
+    std::filesystem::remove(path);
+}
+
+TEST(QtDocumentControllerSaveTest, neverOffersToOverwriteAnOpenedPdf) {
+    QtDocumentController controller;
+    std::string error;
+    ASSERT_TRUE(controller.loadFrom(testFile(u8"packaged_xopp/pdfBackground/old.xopp.bg.pdf"), &error)) << error;
+    EXPECT_TRUE(controller.sourcePath().has_value());
+    EXPECT_FALSE(controller.savePath().has_value());
+}
+
+TEST(QtDocumentControllerSaveTest, offersToOverwriteOnlyIntactModernDocuments) {
+    QtDocumentController controller;
+    EXPECT_FALSE(controller.savePath().has_value());
+    ASSERT_TRUE(controller.loadFrom(testFile(u8"load/strokes.xopp")));
+    EXPECT_TRUE(controller.savePath().has_value());
+
+    // Written by the original Xournal, which could not read our output anymore
+    const auto legacyPath = std::filesystem::temp_directory_path() / "vertexnote-legacy-test.xoj";
+    std::ofstream(legacyPath) << R"(<xournal version="0.4.8"><page width="10" height="10"><layer/></page></xournal>)";
+    ASSERT_TRUE(controller.loadFrom(legacyPath));
+    EXPECT_FALSE(controller.savePath().has_value());
+    std::filesystem::remove(legacyPath);
+}
+
+TEST(QtDocumentControllerSaveTest, saveAsWritesAttachedPdfNextToTheTarget) {
+    const auto directory = std::filesystem::temp_directory_path() / "vertexnote-save-as-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const auto target = directory / "copy.xopp";
+
+    QtDocumentController controller;
+    std::string error;
+    ASSERT_TRUE(controller.loadPdfAsDocument(testFile(u8"packaged_xopp/pdfBackground/old.xopp.bg.pdf"), true, &error))
+            << error;
+    ASSERT_TRUE(controller.saveDocument(target, &error)) << error;
+    EXPECT_TRUE(std::filesystem::exists(directory / "copy.xopp.bg.pdf"));
+    EXPECT_FALSE(std::filesystem::exists(directory / "copy.xopp.tmp~"));
+    ASSERT_TRUE(controller.savePath().has_value());
+
+    QtDocumentController reloaded;
+    ASSERT_TRUE(reloaded.loadFrom(target, &error)) << error;
+    EXPECT_TRUE(reloaded.hasPdfBackgroundDocument());
 }

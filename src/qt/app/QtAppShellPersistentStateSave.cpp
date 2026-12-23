@@ -4,15 +4,15 @@
  * Qt app shell persisted UI state saving.
  */
 
-#include "QtAppShell.h"
-
-#include <cstdint>
-#include <string>
-
 #include <QSettings>
 #include <QString>
 #include <QStringList>
 #include <QToolBar>
+#include <cstdint>
+#include <string>
+
+#include "QtAppSettings.h"
+#include "QtAppShell.h"
 
 namespace {
 
@@ -20,7 +20,10 @@ constexpr int QT_SHELL_LAYOUT_VERSION = 6;
 
 }  // namespace
 void QtAppShell::savePersistentUiState() {
-    QSettings settings(QStringLiteral("VertexNote"), QStringLiteral("VertexNoteQtShell"));
+    if (!this->persistentUiStateSavingEnabled) {
+        return;
+    }
+    QtAppSettings settings;
     const auto* commandHost = this->window.commandHost();
     const auto* canvas = this->window.canvas();
     const bool showToolbar =
@@ -286,7 +289,7 @@ void QtAppShell::savePersistentUiState() {
 
     QStringList recentEntries;
     for (const auto& path: this->recentFiles.recentFiles()) {
-        recentEntries.push_back(QString::fromStdString(path.string()));
+        recentEntries.push_back(QString::fromStdWString(path.wstring()));
     }
     settings.setValue(QStringLiteral("recentDocuments/files"), recentEntries);
     settings.setValue(QStringLiteral("window/geometry"), this->window.saveGeometry());

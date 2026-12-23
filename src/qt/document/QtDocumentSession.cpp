@@ -11,6 +11,9 @@
 #include <sstream>
 #include <string_view>
 
+#include "util/LocaleIndependentNumbers.h"
+#include "util/serdesstream.h"
+
 namespace {
 
 constexpr std::string_view SESSION_HEADER = "vertexnote_qt_session_v1";
@@ -81,7 +84,7 @@ auto QtDocumentSession::openFrom(const std::filesystem::path& path) -> std::opti
 
 auto QtDocumentSession::saveAs(const std::filesystem::path& path, const QtSessionState& sessionState)
         -> bool {
-    std::ofstream stream(path, std::ios::trunc);
+    auto stream = serdes_stream<std::ofstream>(path, std::ios::trunc);
     if (!stream.is_open()) {
         return false;
     }
@@ -127,14 +130,7 @@ auto QtDocumentSession::titleText() const -> std::string {
 }
 
 auto QtDocumentSession::parseDouble(std::string_view value) -> std::optional<double> {
-    double parsed{};
-    const auto* begin = value.data();
-    const auto* end = value.data() + value.size();
-    const auto [ptr, ec] = std::from_chars(begin, end, parsed);
-    if (ec != std::errc{} || ptr != end) {
-        return std::nullopt;
-    }
-    return parsed;
+    return xoj::util::parseDoubleClassic(value);
 }
 
 void QtDocumentSession::trim(std::string& value) {

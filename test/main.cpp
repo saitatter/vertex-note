@@ -9,14 +9,16 @@
  * @license GNU GPLv2 or later
  */
 
-#include <config-test.h>
+#include <QApplication>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <clocale>
 #include <iostream>
 #include <locale>
 #include <stdexcept>
 
+#include <config-test.h>
 #include <gtest/gtest.h>
-#include <QApplication>
 
 namespace {
 
@@ -46,6 +48,14 @@ int main(int argc, char* argv[]) {
         qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
     }
     QApplication app(argc, argv);
+    // Tests must not touch the settings of the user.
+    const QTemporaryDir settingsDir;
+    if (!settingsDir.isValid()) {
+        std::cerr << "VertexNote tests: cannot create a directory for settings\n";
+        return 1;
+    }
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir.path());
     // gtest takes ownership of the TestEnvironment ptr - we don't delete it.
     ::testing::AddGlobalTestEnvironment(new TestEnvironment);
     return RUN_ALL_TESTS();

@@ -12,7 +12,7 @@ Version:        %{version_string}
 Release:        1%{dist}
 Summary:        CAD-inspired note-taking software with PDF annotation support
 
-License:        GPLv2+
+License:        AGPL-3.0-or-later AND GPL-2.0-or-later
 URL:            https://github.com/saitatter/vertex-note
 VCS:            {{{ git_cwd_vcs }}}
 Source:         {{{ git_cwd_pack }}}
@@ -85,8 +85,6 @@ sed -i -e 's/vertexnote-wrapper/vertex-note/' desktop/app.vertexnote.VertexNote.
 %install
 %cmake_install
 
-# We do not use the wrapper
-rm -f %{buildroot}%{_bindir}/%{name}-wrapper
 %find_lang %{name}
 
 # Remove unnecssary scripts
@@ -98,10 +96,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/app.vertexnote.Vertex
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/app.vertexnote.VertexNote.appdata.xml
 
 %files -f %{name}.lang
-%license LICENSE
+%license LICENSE LICENSES/*
 %doc README.md AUTHORS
 %{_bindir}/%{name}-thumbnailer
-%{_bindir}/%{name}
+%{_bindir}/%{name}-qt-shell
 %{_datadir}/applications/app.vertexnote.VertexNote.desktop
 %{_datadir}/icons/hicolor/scalable/apps/app.vertexnote.VertexNote.svg
 %{_datadir}/icons/hicolor/scalable/mimetypes/*

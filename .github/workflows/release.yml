@@ -43,11 +43,11 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.commit_sha }}
 
-      - name: Install MSYS2 MinGW64 dependencies
+      - name: Install MSYS2 UCRT64 dependencies
         uses: ./.github/actions/install_deps_windows
         with:
-          msystem: mingw64
-          msys_package_env: x86_64
+          msystem: ucrt64
+          msys_package_env: ucrt-x86_64
 
       - name: Build VertexNote
         uses: ./.github/actions/build

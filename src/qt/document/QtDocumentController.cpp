@@ -705,8 +705,10 @@ void QtDocumentController::newBlankDocument() {
     this->document->addPage(std::make_shared<NotePage>(595.0, 842.0));
     this->document->unlock();
     this->loadedPath.reset();
+    this->overwritablePath.reset();
+    this->documentLoadWarnings.clear();
     clearPdfRasterCache();
-    clearGeometryHistory();
+    clearHistory();
     clearInteractiveGeometryState();
     this->activePdfTextSelection.reset();
     rebuildPageSnapshots();
@@ -718,12 +720,19 @@ auto QtDocumentController::loadFrom(const std::filesystem::path& path, std::stri
             return loadPdfAsDocument(path, false, errorMessage);
         }
 
-        LoadHandler loader;
+        std::vector<std::string> warnings;
+        LoadHandler loader(&warnings);
         auto loaded = loader.loadDocument(path);
         this->document = std::move(loaded);
         this->loadedPath = path;
+        // The loader leaves the document path empty if overwriting the file would lose data.
+        this->overwritablePath.reset();
+        if (!this->document->getFilepath().empty()) {
+            this->overwritablePath = path;
+        }
+        this->documentLoadWarnings = std::move(warnings);
         clearPdfRasterCache();
-        clearGeometryHistory();
+        clearHistory();
         clearInteractiveGeometryState();
         this->activePdfTextSelection.reset();
         rebuildPageSnapshots();
@@ -749,9 +758,11 @@ auto QtDocumentController::loadPdfAsDocument(const std::filesystem::path& path, 
         loaded->setFilepath(path);
         this->document = std::move(loaded);
         this->loadedPath = path;
+        // Never save the annotations over the PDF itself.
+        this->overwritablePath.reset();
+        this->documentLoadWarnings.clear();
         clearPdfRasterCache();
         clearHistory();
-        clearGeometryHistory();
         clearInteractiveGeometryState();
         this->activePdfTextSelection.reset();
         rebuildPageSnapshots();
@@ -857,6 +868,14 @@ void QtDocumentController::setPdfCacheOptions(int pageCacheSize, int preloadPage
 
 auto QtDocumentController::sourcePath() const -> const std::optional<std::filesystem::path>& {
     return this->loadedPath;
+}
+
+auto QtDocumentController::savePath() const -> const std::optional<std::filesystem::path>& {
+    return this->overwritablePath;
+}
+
+auto QtDocumentController::loadWarnings() const -> const std::vector<std::string>& {
+    return this->documentLoadWarnings;
 }
 
 auto QtDocumentController::titleText() const -> std::string {
@@ -2803,6 +2822,7 @@ auto QtDocumentController::undoGeometryEdit() -> bool {
     const bool changed = applyGeometryHistoryEntry(entry, false);
     if (changed) {
         this->geometryRedoHistory.push_back(std::move(entry));
+        this->editedSinceSave = true;
     } else {
         this->geometryUndoHistory.push_back(std::move(entry));
     }
@@ -2822,6 +2842,7 @@ auto QtDocumentController::redoGeometryEdit() -> bool {
     const bool changed = applyGeometryHistoryEntry(entry, true);
     if (changed) {
         this->geometryUndoHistory.push_back(std::move(entry));
+        this->editedSinceSave = true;
     } else {
         this->geometryRedoHistory.push_back(std::move(entry));
     }
@@ -2924,11 +2945,6 @@ void QtDocumentController::prunePdfRasterCache() {
 void QtDocumentController::clearPdfRasterCache() {
     this->pdfRasterCache.clear();
     this->pdfRasterUseCounter = 0U;
-}
-
-void QtDocumentController::clearGeometryHistory() {
-    this->geometryUndoHistory.clear();
-    this->geometryRedoHistory.clear();
 }
 
 void QtDocumentController::pushGeometryHistory(QtGeometryHistoryEntry entry) {
@@ -3347,7 +3363,12 @@ auto QtDocumentController::saveDocument(const std::filesystem::path& path, std::
         }
         return false;
     }
+    this->document->lock();
+    this->document->setFilepath(path);
+    this->document->unlock();
     this->loadedPath = path;
+    this->overwritablePath = path;
+    this->editedSinceSave = false;
     return true;
 }
 

@@ -9,6 +9,7 @@
 #include <sstream>    // for istringstream
 #include <string>     // for char_traits, string, getline, operator!=
 
+#include "util/LocaleIndependentNumbers.h"
 #include "util/PathUtil.h"   // for getConfigSubfolder, getStateSubfolder
 #include "util/StringUtils.h"
 #include "util/serdesstream.h"
@@ -171,7 +172,7 @@ auto MetadataManager::loadMetadataFile(fs::path const& path) -> std::optional<Me
         // Not valid
         return std::nullopt;
     }
-    entry.zoom = strtod(line.substr(5).c_str(), nullptr);
+    entry.zoom = xoj::util::strtodClassic(line.substr(5).c_str());
 
     return entry;
 }

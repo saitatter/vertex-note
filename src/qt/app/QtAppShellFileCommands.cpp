@@ -34,9 +34,17 @@ void QtAppShell::registerFileCommands() {
     ch->registerCommand(
             {.id = "file.save", .text = "Save", .tooltip = "Save the document", .shortcut = "Ctrl+S", .menu = "File"},
             [this]() { saveDocument(); });
-    ch->registerCommand(
-            {.id = "app.save-as", .text = "Save As...", .tooltip = "Save to a new file", .shortcut = "Ctrl+Shift+S", .menu = "File"},
-            [this]() { saveSessionAs(); });
+    ch->registerCommand({.id = "app.save-as",
+                         .text = "Save As...",
+                         .tooltip = "Save to a new file",
+                         .shortcut = "Ctrl+Shift+S",
+                         .menu = "File"},
+                        [this]() { saveDocumentAs(); });
+    ch->registerCommand({.id = "file.save-session",
+                         .text = "Save Session...",
+                         .tooltip = "Save the view and a link to the document",
+                         .menu = "File"},
+                        [this]() { saveSessionAs(); });
     ch->addMenuSeparator("File");
     ch->registerCommand(
             {.id = "export.pdf", .text = "Export as PDF...", .tooltip = "Export all pages as PDF", .menu = "File"},

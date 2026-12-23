@@ -367,6 +367,11 @@ public:
     void setPdfCacheOptions(int pageCacheSize, int preloadPagesBefore, int preloadPagesAfter, bool eagerCleanup,
                             double pageRerenderThreshold = 5.0);
     [[nodiscard]] auto sourcePath() const -> const std::optional<std::filesystem::path>&;
+    /// Path that may be overwritten by a plain "Save". Empty when the user has to pick a target first: new documents,
+    /// opened PDFs, legacy Xournal files and files that could only be recovered partially.
+    [[nodiscard]] auto savePath() const -> const std::optional<std::filesystem::path>&;
+    /// Problems reported while loading the current document.
+    [[nodiscard]] auto loadWarnings() const -> const std::vector<std::string>&;
     [[nodiscard]] auto titleText() const -> std::string;
     [[nodiscard]] auto hitTestGeometry(std::size_t pageIndex, double pageX, double pageY, double zoom,
                                        double maxScreenDistance = 8.0) const -> std::optional<QtGeometryHit>;
@@ -601,6 +606,8 @@ public:
     auto appendNewPdfPages() -> int;
 
     // Document save
+    /// Covers all edits that can be undone
+    [[nodiscard]] auto hasUnsavedEdits() const -> bool;
     auto saveDocument(const std::filesystem::path& path, std::string* errorMessage = nullptr) -> bool;
 
     // Image insertion
@@ -638,7 +645,6 @@ private:
             -> vn::util::RasterImageData;
     void prunePdfRasterCache();
     void clearPdfRasterCache();
-    void clearGeometryHistory();
     void pushGeometryHistory(QtGeometryHistoryEntry entry);
     [[nodiscard]] auto applyGeometryHistoryEntry(QtGeometryHistoryEntry& entry, bool useAfterState) -> bool;
     [[nodiscard]] auto selectedGeometryTransformVertexIds(const vn::geom::GeometryObject& object) const
@@ -652,6 +658,7 @@ private:
                                                  std::string historyText) -> const Element*;
     [[nodiscard]] static auto gridSnapProviderFor(PageTypeFormat format, double gridSize, double gridTolerance)
             -> std::shared_ptr<const vn::snap::ISnapProvider>;
+    /// Must be called whenever the document is replaced, as entries refer to its pages and elements.
     void clearHistory();
     void pushHistory(QtHistoryEntry entry);
     [[nodiscard]] auto applyHistoryUndo(QtHistoryEntry& entry) -> bool;
@@ -661,6 +668,8 @@ private:
     DocumentHandler documentHandler;
     std::unique_ptr<Document> document;
     std::optional<std::filesystem::path> loadedPath;
+    std::optional<std::filesystem::path> overwritablePath;
+    std::vector<std::string> documentLoadWarnings;
     std::vector<vn::view::render::PageRenderSnapshot> pageSnapshots;
     mutable std::vector<std::shared_ptr<vn::snap::GeometrySnapProvider>> geometrySnapProviderCache;
     struct QtPdfRasterCacheEntry {
@@ -698,4 +707,5 @@ private:
     std::optional<QtVerticalSpaceState> verticalSpaceState;
     std::deque<QtHistoryEntry> undoHistory;
     std::deque<QtHistoryEntry> redoHistory;
+    bool editedSinceSave = false;
 };

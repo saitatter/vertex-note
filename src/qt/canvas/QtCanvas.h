@@ -227,7 +227,8 @@ private:
     };
 
     void updateDebugOverlay(QString summary);
-    void emitViewportUpdate(bool edited = true);
+    /// @param edited whether the document changed as well, not only the view
+    void emitViewportUpdate(bool edited = false);
     void zoomAroundScreenPoint(double factor, const QPointF& screenPoint);
     [[nodiscard]] auto pageRects() const -> std::vector<QRectF>;
     [[nodiscard]] auto documentSceneBounds() const -> QRectF;

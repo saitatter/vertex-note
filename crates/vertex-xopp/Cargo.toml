@@ -1,0 +1,20 @@
+[package]
+name = "vertex-xopp"
+description = "Reader and writer for Xournal, Xournal++ and VertexNote documents"
+# Ported from Xournal++ sources (GPL-2.0-or-later); see docs/licensing.md.
+license = "GPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+vertex-geometry.workspace = true
+base64 = "0.22"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+quick-xml = "0.43"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[lints]
+workspace = true

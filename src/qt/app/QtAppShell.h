@@ -59,6 +59,8 @@ public:
 
     void setPersistentUiStateSavingEnabled(bool enabled);
     void showMainWindow() override;
+    /// Shows an error if the document cannot be opened.
+    auto openDocument(const std::filesystem::path& path) -> bool;
     void requestQuit() override;
     void setMainWindowTitle(std::string_view title) override;
 
@@ -114,6 +116,9 @@ private:
     void annotatePdf();
     auto openPath(const std::filesystem::path& path, bool fromRecentDocuments) -> bool;
     void saveSessionAs();
+    /// Offers to save changes. Must be called before the document is replaced or closed.
+    /// @return false if the user wants to keep the document open, or if it could not be saved
+    [[nodiscard]] auto confirmDiscardingChanges() -> bool;
     void markSessionDirty();
     void configureAutosave();
     void autosaveNow();
@@ -140,6 +145,8 @@ private:
     void toggleFullscreen();
     void togglePresentationMode();
     void saveDocument();
+    void saveDocumentAs();
+    void saveDocumentTo(const std::filesystem::path& path);
     void printDocument();
     void addPage();
     void deletePage();

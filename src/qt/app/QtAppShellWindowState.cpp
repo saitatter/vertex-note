@@ -22,6 +22,8 @@ void QtAppShell::wireWindowState() {
     QObject::connect(&this->audioController, &QtAudioController::audioStateChanged, &this->window,
                      [this]() { updateAudioCommandStates(); });
 
+    this->window.setCloseGuard([this]() { return confirmDiscardingChanges(); });
+
     QObject::connect(this->window.canvas(), &QtCanvas::statusHintChanged, &this->window,
                      [this](const QString& text) { this->window.statusBar()->showMessage(text); });
 

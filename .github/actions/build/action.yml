@@ -38,4 +38,4 @@ runs:
       cmake --build . --target pot
       cmake --build . --target translations
       # Build Xournal++
-      cmake --build . ${{ inputs.cmake_commands }}
+      cmake --build . ${{ inputs.cmake_commands }} -- -k 0

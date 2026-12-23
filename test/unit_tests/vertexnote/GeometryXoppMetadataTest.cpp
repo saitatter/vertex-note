@@ -2,6 +2,9 @@
  * VertexNote unit tests
  */
 
+#include <locale>
+#include <string>
+
 #include <gtest/gtest.h>
 
 #include "control/xojfile/LoadHandler.h"
@@ -48,6 +51,26 @@ TEST(VertexNoteGeometryXoppMetadata, roundTripsObjectGraph) {
     EXPECT_EQ(restored->face(35)->fill, 88);
     EXPECT_EQ(restored->face(35)->vertices.size(), 3U);
     EXPECT_DOUBLE_EQ(restored->constraint(40)->value, 3.75);
+}
+
+TEST(VertexNoteGeometryXoppMetadata, ignoresLanguageOfSystem) {
+    struct GermanNumbers: std::numpunct<char> {
+        char do_decimal_point() const override { return ','; }
+        char do_thousands_sep() const override { return '.'; }
+        std::string do_grouping() const override { return "\3"; }
+    };
+
+    GeometryObject object(1234567);
+    object.addVertexWithId(12345, Vec2{1234.5, 0.25}, VertexFlags::Explicit);
+    const auto expected = vn::io::serializeGeometryStrokeMetadata(object);
+
+    const auto previous = std::locale::global(std::locale(std::locale::classic(), new GermanNumbers));
+    const auto actual = vn::io::serializeGeometryStrokeMetadata(object);
+    std::locale::global(previous);
+
+    EXPECT_EQ(actual.objectId, "1234567");
+    EXPECT_EQ(actual.vertices.substr(0, 18), "12345,1234.5,0.25,");
+    EXPECT_EQ(actual.vertices, expected.vertices);
 }
 
 TEST(VertexNoteGeometryXoppMetadata, roundTrips3DModelCoordinates) {
@@ -150,4 +173,24 @@ TEST(VertexNoteGeometryXoppMetadata, savesAndLoadsGeometryElementThroughXoppStro
     EXPECT_DOUBLE_EQ(loadedGeometry->geometry().vertex(10)->position.x, 1.0);
     EXPECT_DOUBLE_EQ(loadedGeometry->geometry().vertex(20)->position.y, 7.0);
     EXPECT_EQ(loadedGeometry->geometry().face(40)->fill, 112);
+}
+
+TEST(VertexNoteGeometryXoppMetadata, rejectsInconsistentGraphWithoutThrowing) {
+    const auto expectRejected = [](const std::string& vertices, const std::string& edges,
+                                   const std::string& constraints) {
+        vn::io::GeometryStrokeMetadata metadata;
+        metadata.format = vn::io::GeometryFormatV1;
+        metadata.objectId = "42";
+        metadata.vertices = vertices;
+        metadata.edges = edges;
+        metadata.constraints = constraints;
+        std::string error;
+        std::optional<GeometryObject> restored;
+        EXPECT_NO_THROW(restored = vn::io::parseGeometryStrokeMetadata(metadata, &error));
+        EXPECT_FALSE(restored.has_value());
+        EXPECT_FALSE(error.empty());
+    };
+    expectRejected("1,0,0,1;1,5,5,1", "", "");
+    expectRejected("1,0,0,1", "1,line,1,99,", "");
+    expectRejected("1,0,0,1", "", "1,horizontal,1|7,,0");
 }

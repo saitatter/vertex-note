@@ -70,6 +70,7 @@ set(vertexnote_qt_sources
         document/QtDocumentSession.cpp
         document/QtDocumentExporter.h
         document/QtDocumentExporter.cpp
+        services/QtAppSettings.h
         services/QtAudioController.h
         services/QtAudioController.cpp
         services/QtClipboardService.h
@@ -142,6 +143,10 @@ set_target_properties(vertexnote-qt-shell PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         OUTPUT_NAME "vertex-note-qt-shell"
 )
+
+if (WIN32)
+  target_sources(vertexnote-qt-shell PRIVATE platform/utf8.rc)
+endif ()
 
 install(TARGETS vertexnote-qt-shell
         RUNTIME DESTINATION bin

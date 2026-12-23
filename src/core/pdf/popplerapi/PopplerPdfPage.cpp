@@ -10,7 +10,6 @@
 #include <Annot.h>
 #include <Link.h>
 #include <PDFDoc.h>
-#include <PDFRectangle.h>
 #include <poppler/cpp/poppler-global.h>
 #include <poppler/cpp/poppler-image.h>
 #include <poppler/cpp/poppler-page-renderer.h>
@@ -19,6 +18,7 @@
 #include "pdf/base/PdfAction.h"  // for PdfAction
 #include "pdf/base/PdfPage.h"    // for PdfRectangle, PdfPage::Link
 
+#include "PopplerCompat.h"
 #include "PopplerPdfAction.h"  // for PopplerPdfAction
 
 namespace {
@@ -220,14 +220,14 @@ auto PopplerPdfPage::getLinks() -> std::vector<Link> {
     if (!links) {
         return results;
     }
-    for (const auto& link: links->getLinks()) {
+    vn::poppler_compat::forEachLink(*links, [&](AnnotLink* link) {
         if (!link || !link->getAction()) {
-            continue;
+            return;
         }
-        const auto& area = link->getRect();
+        const auto area = vn::poppler_compat::linkArea(*link);
         PdfRectangle rect{area.x1, height - area.y2, area.x2, height - area.y1};
         results.emplace_back(Link{rect, std::make_unique<PopplerPdfAction>(link->getAction(), linkDocument)});
-    }
+    });
 
     return results;
 }

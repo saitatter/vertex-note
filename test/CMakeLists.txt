@@ -98,6 +98,9 @@ if (ENABLE_QT_SHELL)
     "${PROJECT_SOURCE_DIR}/src/qt/toolbar/QtToolbarProfileStore.cpp"
     "${PROJECT_SOURCE_DIR}/src/qt/widgets/QtGeometryPanel.cpp"
   )
+  if (WIN32)
+    target_sources(test-units PRIVATE "${PROJECT_SOURCE_DIR}/src/qt/platform/utf8.rc")
+  endif ()
   target_compile_definitions(test-units PRIVATE QT_NO_KEYWORDS)
   if (TARGET vertexnote-qt-shell)
     target_compile_definitions(test-units PRIVATE VERTEXNOTE_QT_SHELL_EXE="$<TARGET_FILE:vertexnote-qt-shell>")

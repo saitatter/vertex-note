@@ -28,11 +28,13 @@ runs:
           g++${{ steps.gcc.outputs.gcc_postfix }}
           cmake ninja-build
           qt6-base-dev
+          libgl1-mesa-dev
           libpoppler-cpp-dev
           libpoppler-private-dev
           portaudio19-dev
           libsndfile1-dev
           liblua5.4-dev
+          libxml2-dev
           libzip-dev
           gettext
           help2man

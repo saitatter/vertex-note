@@ -1,8 +1,12 @@
 #include "PageTemplateSettings.h"
 
+#include <algorithm>
+#include <ios>
 #include <sstream>  // for basic_istream, strings...
 
 #include "control/pagetype/PageTypeHandler.h"  // for PageTypeHandler
+#include "util/LocaleIndependentNumbers.h"
+#include "util/serdesstream.h"
 
 using std::string;
 using std::stringstream;
@@ -83,9 +87,15 @@ auto PageTemplateSettings::parse(const std::string& tpl) -> bool {
         } else if (key == "copyLastPageSize") {
             copyLastPageSize = value == "true";
         } else if (key == "size") {
+            // Older versions wrote the decimal separator of the system language.
+            std::replace(value.begin(), value.end(), ',', '.');
             pos = value.find('x');
-            pageWidth = std::stod(value.substr(0, pos));
-            pageHeight = std::stod(value.substr(pos + 1));
+            const double width = xoj::util::strtodClassic(value.substr(0, pos).c_str());
+            const double height = pos == string::npos ? 0.0 : xoj::util::strtodClassic(value.substr(pos + 1).c_str());
+            if (width > 0.0 && height > 0.0) {
+                pageWidth = width;
+                pageHeight = height;
+            }
         } else if (key == "backgroundColor") {
             backgroundColor = Color(static_cast<uint32_t>(std::stoul(value.substr(1), nullptr, 16)));
         } else if (key == "backgroundType") {
@@ -106,7 +116,9 @@ auto PageTemplateSettings::toString() const -> string {
 
     str += string("copyLastPageSize=") + (copyLastPageSize ? "true" : "false") + "\n";
     str += string("copyLastPageSettings=") + (copyLastPageSettings ? "true" : "false") + "\n";
-    str += string("size=") + std::to_string(pageWidth) + "x" + std::to_string(pageHeight) + "\n";
+    auto size = serdes_stream<std::ostringstream>();
+    size << std::fixed << pageWidth << "x" << pageHeight;
+    str += "size=" + size.str() + "\n";
     str += string("backgroundType=") + PageTypeHandler::getStringForPageTypeFormat(backgroundType.format) + "\n";
 
     if (!backgroundType.config.empty()) {

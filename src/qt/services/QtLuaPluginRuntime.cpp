@@ -6,20 +6,6 @@
 
 #include "QtLuaPluginRuntime.h"
 
-#include <algorithm>
-#include <cctype>
-#include <cstdlib>
-#include <cstdint>
-#include <cmath>
-#include <filesystem>
-#include <fstream>
-#include <limits>
-#include <sstream>
-#include <string_view>
-#include <tuple>
-#include <unordered_map>
-#include <utility>
-
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QGuiApplication>
@@ -30,12 +16,21 @@
 #include <QString>
 #include <QStringList>
 #include <QWidget>
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <sstream>
+#include <string_view>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
 
-#include "config-features.h"
-#include "config-paths.h"
-#include "config.h"
 #include "control/pagetype/PageTypeHandler.h"
-#include "filesystem.h"
 #include "model/Document.h"
 #include "model/Font.h"
 #include "model/Image.h"
@@ -44,9 +39,15 @@
 #include "model/Stroke.h"
 #include "model/StrokeStyle.h"
 #include "model/Text.h"
-#include "QtDocumentController.h"
 #include "ui/common/ICommandHost.h"
 #include "util/PathUtil.h"
+
+#include "QtAppSettings.h"
+#include "QtDocumentController.h"
+#include "config-features.h"
+#include "config-paths.h"
+#include "config.h"
+#include "filesystem.h"
 
 #ifdef ENABLE_PLUGINS
 extern "C" {
@@ -2541,7 +2542,7 @@ auto loadIni(const std::filesystem::path& pluginPath) -> std::unique_ptr<QtLuaPl
         return plugin;
     }
 
-    QSettings appSettings(QStringLiteral("VertexNote"), QStringLiteral("VertexNoteQtShell"));
+    QtAppSettings appSettings;
     plugin->enabled = appSettings.value(QStringLiteral("plugins/enabled/") + pluginSettingsKey(plugin->name),
                                         plugin->defaultEnabled)
                               .toBool();
@@ -2656,7 +2657,7 @@ void QtLuaPluginRuntime::loadEnabledPlugins() {
 }
 
 void QtLuaPluginRuntime::saveEnabledStates(const std::vector<std::pair<std::string, bool>>& states) {
-    QSettings appSettings(QStringLiteral("VertexNote"), QStringLiteral("VertexNoteQtShell"));
+    QtAppSettings appSettings;
     for (const auto& [name, enabled]: states) {
         appSettings.setValue(QStringLiteral("plugins/enabled/") + pluginSettingsKey(name), enabled);
     }

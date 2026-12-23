@@ -14,6 +14,9 @@
 #include <stdexcept>
 #include <string_view>
 
+#include "util/LocaleIndependentNumbers.h"
+#include "util/serdesstream.h"
+
 namespace vn::io {
 
 namespace {
@@ -155,19 +158,8 @@ auto parseInteger(std::string_view value) -> std::optional<T> {
     return parsed;
 }
 
-auto parseDouble(std::string_view value) -> std::optional<double> {
-    double parsed{};
-    const auto* begin = value.data();
-    const auto* end = value.data() + value.size();
-    const auto [ptr, ec] = std::from_chars(begin, end, parsed);
-    if (ec != std::errc{} || ptr != end) {
-        return std::nullopt;
-    }
-    return parsed;
-}
-
 auto formatDouble(double value) -> std::string {
-    std::ostringstream out;
+    auto out = serdes_stream<std::ostringstream>();
     out.precision(std::numeric_limits<double>::max_digits10);
     out << value;
     return out.str();
@@ -175,7 +167,7 @@ auto formatDouble(double value) -> std::string {
 
 template <typename Id>
 auto joinIds(const std::vector<Id>& ids) -> std::string {
-    std::ostringstream out;
+    auto out = serdes_stream<std::ostringstream>();
     for (auto it = ids.begin(); it != ids.end(); ++it) {
         if (it != ids.begin()) {
             out << "|";
@@ -214,7 +206,7 @@ auto serializeGeometryStrokeMetadata(const geom::GeometryObject& object) -> Geom
     metadata.format = GeometryFormatV1;
     metadata.objectId = std::to_string(object.objectId());
 
-    std::ostringstream vertices;
+    auto vertices = serdes_stream<std::ostringstream>();
     for (const auto& vertex: object.vertices()) {
         if (vertices.tellp() > 0) {
             vertices << ";";
@@ -226,7 +218,7 @@ auto serializeGeometryStrokeMetadata(const geom::GeometryObject& object) -> Geom
     }
     metadata.vertices = vertices.str();
 
-    std::ostringstream edges;
+    auto edges = serdes_stream<std::ostringstream>();
     for (const auto& edge: object.edges()) {
         if (edges.tellp() > 0) {
             edges << ";";
@@ -236,7 +228,7 @@ auto serializeGeometryStrokeMetadata(const geom::GeometryObject& object) -> Geom
     }
     metadata.edges = edges.str();
 
-    std::ostringstream faces;
+    auto faces = serdes_stream<std::ostringstream>();
     for (const auto& face: object.faces()) {
         if (faces.tellp() > 0) {
             faces << ";";
@@ -245,7 +237,7 @@ auto serializeGeometryStrokeMetadata(const geom::GeometryObject& object) -> Geom
     }
     metadata.faces = faces.str();
 
-    std::ostringstream constraints;
+    auto constraints = serdes_stream<std::ostringstream>();
     for (const auto& constraint: object.constraints()) {
         if (constraints.tellp() > 0) {
             constraints << ";";
@@ -259,7 +251,9 @@ auto serializeGeometryStrokeMetadata(const geom::GeometryObject& object) -> Geom
     return metadata;
 }
 
-auto parseGeometryStrokeMetadata(const GeometryStrokeMetadata& metadata, std::string* error)
+namespace {
+
+auto parseObjectGraph(const GeometryStrokeMetadata& metadata, std::string* error)
         -> std::optional<geom::GeometryObject> {
     if (metadata.format != GeometryFormatV1) {
         setError(error, "Unsupported VertexNote geometry metadata format");
@@ -282,11 +276,12 @@ auto parseGeometryStrokeMetadata(const GeometryStrokeMetadata& metadata, std::st
                 return std::nullopt;
             }
             const auto vertexId = parseInteger<geom::VertexId>(fields[0]);
-            const auto x = parseDouble(fields[1]);
-            const auto y = parseDouble(fields[2]);
-            const auto modelX = fields.size() == 7U ? parseDouble(fields[3]) : x;
-            const auto modelY = fields.size() == 7U ? parseDouble(fields[4]) : y;
-            const auto modelZ = fields.size() == 7U ? parseDouble(fields[5]) : std::optional<double>(0.0);
+            const auto x = xoj::util::parseDoubleClassic(fields[1]);
+            const auto y = xoj::util::parseDoubleClassic(fields[2]);
+            const auto modelX = fields.size() == 7U ? xoj::util::parseDoubleClassic(fields[3]) : x;
+            const auto modelY = fields.size() == 7U ? xoj::util::parseDoubleClassic(fields[4]) : y;
+            const auto modelZ =
+                    fields.size() == 7U ? xoj::util::parseDoubleClassic(fields[5]) : std::optional<double>(0.0);
             const auto flags = parseInteger<std::uint32_t>(fields[fields.size() == 7U ? 6U : 3U]);
             if (!vertexId || !x || !y || !modelX || !modelY || !modelZ || !flags ||
                 *vertexId == geom::InvalidVertexId) {
@@ -347,7 +342,7 @@ auto parseGeometryStrokeMetadata(const GeometryStrokeMetadata& metadata, std::st
             const auto kind = parseConstraintKind(fields[1]);
             const auto vertices = parseIds<geom::VertexId>(fields[2]);
             const auto edges = parseIds<geom::EdgeId>(fields[3]);
-            const auto value = parseDouble(fields[4]);
+            const auto value = xoj::util::parseDoubleClassic(fields[4]);
             if (!constraintId || !kind || !vertices || !edges || !value ||
                 *constraintId == geom::InvalidConstraintId) {
                 setError(error, "Invalid VertexNote geometry constraint value");
@@ -358,6 +353,19 @@ auto parseGeometryStrokeMetadata(const GeometryStrokeMetadata& metadata, std::st
     }
 
     return object;
+}
+
+}  // namespace
+
+auto parseGeometryStrokeMetadata(const GeometryStrokeMetadata& metadata, std::string* error)
+        -> std::optional<geom::GeometryObject> {
+    try {
+        return parseObjectGraph(metadata, error);
+    } catch (const std::invalid_argument& e) {
+        // Duplicate ids or dangling references: callers fall back to the plain stroke.
+        setError(error, std::string{"Inconsistent VertexNote geometry metadata: "} + e.what());
+        return std::nullopt;
+    }
 }
 
 }  // namespace vn::io

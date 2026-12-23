@@ -29,11 +29,17 @@ auto QtHistoryEntry::text() const -> std::string {
 void QtDocumentController::clearHistory() {
     this->undoHistory.clear();
     this->redoHistory.clear();
+    this->geometryUndoHistory.clear();
+    this->geometryRedoHistory.clear();
+    this->editedSinceSave = false;
 }
+
+auto QtDocumentController::hasUnsavedEdits() const -> bool { return this->editedSinceSave; }
 
 void QtDocumentController::pushHistory(QtHistoryEntry entry) {
     this->redoHistory.clear();
     this->undoHistory.push_back(std::move(entry));
+    this->editedSinceSave = true;
 }
 
 auto QtDocumentController::applyHistoryUndo(QtHistoryEntry& entry) -> bool {
@@ -548,6 +554,7 @@ auto QtDocumentController::undo() -> bool {
         this->undoHistory.pop_back();
         if (applyHistoryUndo(entry)) {
             this->redoHistory.push_back(std::move(entry));
+            this->editedSinceSave = true;
             return true;
         }
         this->undoHistory.push_back(std::move(entry));
@@ -562,6 +569,7 @@ auto QtDocumentController::redo() -> bool {
         this->redoHistory.pop_back();
         if (applyHistoryRedo(entry)) {
             this->undoHistory.push_back(std::move(entry));
+            this->editedSinceSave = true;
             return true;
         }
         this->redoHistory.push_back(std::move(entry));

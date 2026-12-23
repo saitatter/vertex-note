@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include <cstdint>     // for int32_t, uint32_t
 #include <cstdlib>     // size_t
 #include <limits>      // for numeric_limits
 #include <string>      // for string

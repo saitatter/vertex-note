@@ -4,7 +4,7 @@ cmake_policy(VERSION ${CMAKE_VERSION})
 ## The CMAKE_OSX_DEPLOYMENT_TARGET must be set before project(), so don't move the following lines further down.
 if(APPLE)
     if (NOT CMAKE_OSX_DEPLOYMENT_TARGET)
-        set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum OS X deployment version" FORCE)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Minimum OS X deployment version" FORCE)
     endif()
     message(STATUS "MacOS X Deployment target: ${CMAKE_OSX_DEPLOYMENT_TARGET}")
 endif()
@@ -43,7 +43,6 @@ set(PROJECT_CONTACT "saitatter@users.noreply.github.com")
 set(PROJECT_ISSUES_URL "https://github.com/saitatter/vertex-note/issues")
 set(VERTEX_NOTE_APP_ID "app.vertexnote.VertexNote")
 set(VERTEX_NOTE_BINARY_NAME "vertex-note")
-set(VERTEX_NOTE_WRAPPER_BINARY_NAME "vertex-note-wrapper")
 set(VERTEX_NOTE_RESOURCE_DIR "vertex-note")
 
 ## CMAKE_Variables
@@ -494,7 +493,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS
         "libpoppler-cpp0v5 (>= 0.41.0), libxml2 (>= 2.0.0), libportaudiocpp0 (>= 12), libsndfile1 (>= 1.0.25), liblua5.3-0 | liblua5.4-0, libzip4 (>= 1.0.1) | libzip5, zlib1g, libc6, qpdf (>= 10.6.0)")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "texlive-base, texlive-latex-extra")  # Latex tool
 # Use debian's arch scheme; we only care about x86/amd64 for now but feel free to add more
-if (${PACKAGE_ARCH} STREQUAL "x86_64")
+if ("${PACKAGE_ARCH}" STREQUAL "x86_64")
     set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")
 endif ()
 

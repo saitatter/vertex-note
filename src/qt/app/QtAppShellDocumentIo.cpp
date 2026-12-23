@@ -44,6 +44,9 @@ auto joinFileDialogFilters(const std::vector<vn::ui::common::FileDialogFilter>& 
 
 }  // namespace
 void QtAppShell::newSession() {
+    if (!confirmDiscardingChanges()) {
+        return;
+    }
     this->session.newDocument();
     this->documentController.newBlankDocument();
     this->suppressDirtyTracking = true;
@@ -93,6 +96,8 @@ void QtAppShell::rebuildRecentDocumentsMenu() {
     });
 }
 
+auto QtAppShell::openDocument(const std::filesystem::path& path) -> bool { return openPath(path, false); }
+
 auto QtAppShell::openPath(const std::filesystem::path& path, bool fromRecentDocuments) -> bool {
     if (!std::filesystem::exists(path)) {
         if (fromRecentDocuments) {
@@ -104,6 +109,10 @@ auto QtAppShell::openPath(const std::filesystem::path& path, bool fromRecentDocu
         }
         this->dialogs.showError("Open Failed",
                                 "VertexNote could not find this recent document anymore. It was removed from the list.");
+        return false;
+    }
+
+    if (!confirmDiscardingChanges()) {
         return false;
     }
 
@@ -162,6 +171,18 @@ auto QtAppShell::openPath(const std::filesystem::path& path, bool fromRecentDocu
     syncFooterWidgets();
     this->window.statusBar()->showMessage(QString::fromStdString("Opened document " + path.filename().string()), 4000);
     updateWindowTitle();
+    if (const auto& warnings = this->documentController.loadWarnings(); !warnings.empty()) {
+        std::string details = "Some content could not be read. Saving will ask for a new file name so that the "
+                              "original stays untouched.\n";
+        constexpr std::size_t MAX_SHOWN_WARNINGS = 10U;
+        for (std::size_t i = 0; i < std::min(warnings.size(), MAX_SHOWN_WARNINGS); ++i) {
+            details += "\n- " + warnings[i];
+        }
+        if (warnings.size() > MAX_SHOWN_WARNINGS) {
+            details += "\n- ... and " + std::to_string(warnings.size() - MAX_SHOWN_WARNINGS) + " more";
+        }
+        this->dialogs.showError("Document Opened With Problems", details);
+    }
     return true;
 }
 
@@ -192,11 +213,14 @@ void QtAppShell::saveSessionAs() {
 
     const QtSessionState sessionState{.viewport = this->window.canvas()->sessionViewportState(),
                                                   .linkedDocumentPath = this->documentController.sourcePath()};
+    // A session only refers to the document. Changes of the document itself remain unsaved.
+    const bool documentChanged = this->session.isDirty();
     if (!this->session.saveAs(path, sessionState)) {
         this->dialogs.showError("Save Failed", "VertexNote could not save the Qt session file.");
         return;
     }
 
+    this->session.markDirty(documentChanged);
     this->recentFiles.addRecentFile(path);
     rebuildRecentDocumentsMenu();
     savePersistentUiState();
@@ -208,27 +232,51 @@ void QtAppShell::saveDocument() {
     if (!this->documentController.hasDocument()) {
         return;
     }
-
-    // If there's an existing source path, save there; otherwise prompt
-    auto existingPath = this->documentController.sourcePath();
-    std::filesystem::path savePath;
-    if (existingPath) {
-        savePath = *existingPath;
+    // Only overwrite files that are safe to overwrite; otherwise prompt
+    if (const auto existingPath = this->documentController.savePath()) {
+        saveDocumentTo(*existingPath);
     } else {
-        const QString filePath = QFileDialog::getSaveFileName(&this->window, QStringLiteral("Save Document"),
-                                                              dialogInitialDirectory(this->currentSettings.lastSavePath),
-                                                              QStringLiteral("VertexNote Files (*.xopp)"));
-        if (filePath.isEmpty()) {
-            return;
-        }
-        rememberDialogPath(this->currentSettings.lastSavePath, filePath);
-        savePath = filePath.toStdString();
+        saveDocumentAs();
+    }
+}
+
+void QtAppShell::saveDocumentAs() {
+    if (!this->documentController.hasDocument()) {
+        return;
     }
 
+    QString suggestion = dialogInitialDirectory(this->currentSettings.lastSavePath);
+    if (const auto currentPath = this->documentController.savePath()) {
+        suggestion = QString::fromStdWString(currentPath->wstring());
+    }
+    const QString filePath = QFileDialog::getSaveFileName(&this->window, QStringLiteral("Save Document"), suggestion,
+                                                          QStringLiteral("VertexNote Files (*.xopp)"));
+    if (filePath.isEmpty()) {
+        return;
+    }
+    rememberDialogPath(this->currentSettings.lastSavePath, filePath);
+
+    auto path = std::filesystem::path(filePath.toStdWString());
+    if (path.extension() != ".xopp") {
+        path += ".xopp";
+        // The file dialog only asked about the name without the extension.
+        std::error_code error;
+        if (std::filesystem::exists(path, error) &&
+            QMessageBox::question(&this->window, QStringLiteral("Save Document"),
+                                  QStringLiteral("%1 already exists. Replace it?")
+                                          .arg(QString::fromStdWString(path.filename().wstring())),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+    }
+    saveDocumentTo(path);
+}
+
+void QtAppShell::saveDocumentTo(const std::filesystem::path& path) {
     std::string errorMsg;
-    if (this->documentController.saveDocument(savePath, &errorMsg)) {
+    if (this->documentController.saveDocument(path, &errorMsg)) {
         this->session.markDirty(false);
-        this->recentFiles.addRecentFile(savePath);
+        this->recentFiles.addRecentFile(path);
         rebuildRecentDocumentsMenu();
         savePersistentUiState();
         updateWindowTitle();
@@ -236,6 +284,24 @@ void QtAppShell::saveDocument() {
     } else {
         QMessageBox::warning(&this->window, QStringLiteral("Save Failed"), QString::fromStdString(errorMsg));
     }
+}
+
+auto QtAppShell::confirmDiscardingChanges() -> bool {
+    const auto changed = [this]() { return this->session.isDirty() || this->documentController.hasUnsavedEdits(); };
+    if (!changed()) {
+        return true;
+    }
+    const auto answer =
+            QMessageBox::warning(&this->window, QStringLiteral("Unsaved Changes"),
+                                 QStringLiteral("%1 has unsaved changes. Save them?")
+                                         .arg(QString::fromStdString(this->documentController.titleText())),
+                                 QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    if (answer == QMessageBox::Save) {
+        saveDocument();
+        // Still dirty if saving failed or the user closed the file dialog.
+        return !changed();
+    }
+    return answer == QMessageBox::Discard;
 }
 
 void QtAppShell::markSessionDirty() {
