@@ -3,7 +3,7 @@ name: Build
 on:
   pull_request:
     branches: 
-      - "master"
+      - "main"
       - "release-*"
     paths-ignore:
       - 'po/vertex-note.pot'
