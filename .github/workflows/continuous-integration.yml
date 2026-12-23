@@ -60,6 +60,7 @@ jobs:
   ubuntu:
     needs: ['prepare']
     strategy:
+      fail-fast: false
       matrix:
         run: ${{fromJSON(needs.prepare.outputs.linux_builds)}}
     runs-on: ${{ matrix.run.runner }}
@@ -125,6 +126,7 @@ jobs:
   Windows:
     needs: ['prepare']
     strategy:
+      fail-fast: false
       matrix:
         run: ${{fromJSON(needs.prepare.outputs.windows_builds)}}
     runs-on: ${{ matrix.run.runner }}
@@ -155,6 +157,7 @@ jobs:
   MacOS:
     needs: ['prepare']
     strategy:
+      fail-fast: false
       matrix:
         run: ${{fromJSON(needs.prepare.outputs.macos_builds)}}
     runs-on: ${{ matrix.run.runner }}

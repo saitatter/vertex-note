@@ -24,6 +24,7 @@ runs:
           mingw-w64-${{inputs.msys_package_env}}-gettext
           mingw-w64-${{inputs.msys_package_env}}-poppler
           mingw-w64-${{inputs.msys_package_env}}-libsndfile
+          mingw-w64-${{inputs.msys_package_env}}-libxml2
           mingw-w64-${{inputs.msys_package_env}}-libzip
           mingw-w64-${{inputs.msys_package_env}}-portaudio
           mingw-w64-${{inputs.msys_package_env}}-lua
