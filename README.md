@@ -1,228 +1,91 @@
 # VertexNote
 
-[![License: GPL-2.0-or-later](https://img.shields.io/badge/License-GPL--2.0--or--later-blue.svg)](LICENSE)
-![GitHub Release](https://img.shields.io/github/v/release/saitatter/vertex-note)
-[![Issues](https://img.shields.io/github/issues/saitatter/vertex-note)](https://github.com/saitatter/vertex-note/issues)
-![Made with C++](https://img.shields.io/badge/Made%20with-C%2B%2B-00599C?logo=cplusplus&logoColor=white)
-![Qt6](https://img.shields.io/badge/Qt-6-41CD52?logo=qt&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+[![Build](https://github.com/saitatter/vertex-note/actions/workflows/continuous-integration.yml/badge.svg)](https://github.com/saitatter/vertex-note/actions/workflows/continuous-integration.yml)
+[![Release](https://img.shields.io/github/v/release/saitatter/vertex-note?label=release)](https://github.com/saitatter/vertex-note/releases)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-> CAD-inspired technical note-taking based on Xournal++, with precision geometry, vertex editing, snapping, and future lightweight 3D wireframe tools.
+Handwritten notes with precise geometry. VertexNote is a fork of
+[Xournal++](https://github.com/xournalpp/xournalpp) that keeps its pen, PDF annotation and `.xopp` files, and adds
+vertices, edges, snapping and constraints for diagrams, technical sketches and constructions.
 
-VertexNote is a long-term fork of **Xournal++**. The goal is not to replace Xournal++'s handwriting workflow, but to preserve it and add a clean object-based geometry layer for technical notes, diagrams, engineering sketches, measurements, construction lines, and precise click-based drawing.
+> **Moving to Rust.** The application below is written in C++ and Qt. A port to Rust and
+> [GPUI](https://github.com/zed-industries/gpui) is being built next to it, see [Rust port](#rust-port).
 
----
+## Features
 
-## ✨ Goals
+**Notes**
 
-- Preserve existing Xournal++ note-taking, PDF annotation, handwriting, image, text, LaTeX, audio, export, and plugin behavior
-- Add explicit vertices, edges, and object-based geometric primitives
-- Support snapping to grid points, custom vertices, endpoints, midpoints, projections, and intersections
-- Support line and polyline creation from discrete clicks, not only drag gestures
-- Introduce editable geometric constraints incrementally
-- Prepare the architecture for lightweight 3D wireframe primitives and 2D projection tools
-- Keep `.xopp` compatibility through stroke-compatible fallbacks
+- Pressure-sensitive pen, highlighter and eraser, with shape recognition
+- PDF annotation, text, images, LaTeX and audio recordings
+- Layers, page templates, search, printing and PDF export
+- Lua plugins
 
----
+**Geometry**
 
-## 🧭 Current Status
+- Lines, polylines, rectangles, arcs, circles and construction geometry, drawn by clicking exact points
+- Snapping to the grid, vertices, midpoints, edges and intersections
+- Selection and editing of vertices, edges, faces and whole objects
+- Constraints: coincident, horizontal, vertical, parallel, perpendicular, equal length, fixed length, fixed angle,
+  radius and point on edge
+- First 3D tools: vertices and edges with a position in space, projected onto the page
 
-VertexNote has a working geometry system and a Qt Widgets shell. The inherited GTK3 shell has been removed; preview rendering and thumbnail extraction now use Qt/Poppler C++ paths.
+Geometry is saved inside regular `.xopp` files. Xournal++ opens them as well and shows the geometry as strokes.
 
-| Area | Status |
-|------|--------|
-| VertexNote fork baseline | ✅ Done |
-| Architecture notes | ✅ Done |
-| Geometry value types | ✅ Done |
-| Vertex / edge object model | ✅ Done |
-| Stroke fallback generation | ✅ Done |
-| Snap engine | ✅ Done |
-| Click-based shape tools | ✅ Done |
-| Geometry constraints | ✅ Done (6 kinds) |
-| Object-based rendering | ✅ Done |
-| Qt Widgets shell | ✅ Done |
-| Legacy GTK3 shell | ✅ Removed |
-| `.xopp` extension metadata | 🚧 Planned |
-| 3D wireframe layer | 🧪 Future |
+## Install
 
----
+Download the installer or the portable version for Windows, or the Linux packages, from
+[Releases](https://github.com/saitatter/vertex-note/releases). What comes next is on `main` and has to be built.
 
-## 🧱 Architecture
+## Build
 
-VertexNote keeps Xournal++'s existing stroke model for handwritten content and adds a separate object-based geometry model.
-
-### Stroke-based systems stay stroke-based
-
-- Pen and highlighter input
-- Pressure-sensitive strokes
-- Eraser behavior
-- Existing drag-created line, rectangle, ellipse, arrow, and spline tools
-- Shape recognizer output
-- Existing `.xopp` documents
-- Export fallback paths
-
-### Object-based systems become VertexNote geometry
-
-- Explicit vertices
-- Edges, polylines, arcs, circles, and construction geometry
-- Editable endpoints and control points
-- Snapping targets and intersections
-- Persistent constraints (Coincident, Horizontal, Vertical, FixedLength, Radius, Parallel, Perpendicular)
-- Future projected 3D wireframes
-
-### Qt Widgets shell
-
-The Qt6-based shell (`ENABLE_QT_SHELL`) is the active product shell and the recommended path for new feature work. It includes:
-
-- Full document open/save/export (`.xopp`, `.xoj`, `.xopt`, `.pdf`)
-- Pressure-sensitive pen, highlighter, eraser (whole-stroke & segment)
-- Click-based shape tools (line, rectangle, circle, arc, polyline, construction geometry)
-- Geometry editing with vertex drag, snapping, and constraint application
-- Element selection, clipboard, z-order, page & layer management
-- Navigation history, annotated page navigation, text search
-- Settings, printing, image insertion, plugin UI bridge
-
-See [docs/vertex-note-architecture.md](docs/vertex-note-architecture.md) for the core roadmap and
-[docs/qt-migration-bootstrap.md](docs/qt-migration-bootstrap.md) for the Qt shell feature log.
-
----
-
-## 🛠️ Local Development on Windows
-
-The current recommended Windows path is **MSYS2 MinGW64**.
+**Windows**, after [installing the dependencies](docs/windows-mingw64.md) with MSYS2 (UCRT64):
 
 ```powershell
-.\scripts\mingw64-dev.ps1
+.\scripts\mingw64-dev.ps1 run    # or: build, test
 ```
 
-### Qt shell
+**Linux and macOS**, with CMake, Ninja, a C++20 compiler, Qt 6, Poppler, qpdf, libzip, libxml2, Lua, PortAudio and
+libsndfile:
 
-Requires `mingw-w64-x86_64-qt6-base` and `mingw-w64-x86_64-qt6-printsupport`.
-
-- `.\scripts\mingw64-dev.ps1 configure`
-- `.\scripts\mingw64-dev.ps1 build`
-- `.\scripts\mingw64-dev.ps1 test`
-- `.\scripts\mingw64-dev.ps1 run`
-
-See [docs/windows-mingw64.md](docs/windows-mingw64.md) for the full setup and manual commands.
-
----
-
-## 🎯 Geometry Roadmap
-
-### Phase 1: Vertex System ✅
-
-- Stable geometry IDs, vertices, edges
-- Object-local geometry containers
-- Stroke fallback generation
-- Core model tests
-
-### Phase 2: Snapping Engine ✅
-
-- Provider-based `SnapEngine`
-- `GridSnapProvider` and `GeometrySnapProvider`
-- Vertex, endpoint, midpoint, edge projection, and intersection snapping
-
-### Phase 3: Geometric Primitives ✅
-
-- Click-based line, polyline, rectangle, arc, circle tools
-- Construction line and construction circle tools
-- Geometry snapping with grid fallback
-
-### Phase 4: Editable Constraints ✅
-
-- Coincident, Horizontal, Vertical, FixedLength, Radius, Parallel, Perpendicular
-- Constraint creation, deletion, and value editing
-- Connected-component solver
-- Vertex drag with constraint enforcement
-
-### Phase 5: Lightweight 3D Wireframe Layer
-
-- Add 3D vertices and edges
-- Add projection caches
-- Add camera/projection settings
-- Expose projected vertices and intersections to the snap engine
-
----
-
-## ⚙️ Build From Source
-
-VertexNote currently inherits the Xournal++ build system.
-
-```bash
-git clone https://github.com/saitatter/vertex-note.git
-cd vertex-note
-cmake -S . -B build
-cmake --build build
+```sh
+cmake -S . -B build -G Ninja -DENABLE_QT_SHELL=ON -DENABLE_GTEST=ON
+cmake --build build --target vertexnote-qt-shell test-units
+./build/test/test-units
 ```
 
-Poppler, CMake, Qt6, and platform-specific dependencies are still required for document loading, PDF handling, and packaging. Until VertexNote has dedicated build docs, use the upstream Xournal++ setup guides as the baseline:
+## Rust port
 
-- Linux setup: `linux-setup/`
-- macOS setup: `mac-setup/`
-- Windows setup: `windows-setup/`
+![The Rust port with an Xournal++ document](docs/images/rust-port.png)
 
----
+The port already opens, edits and saves `.xopp` files, including PDF backgrounds and pen pressure on Windows. It is a
+prototype: most tools are still missing. It needs nothing but [Rust](https://rustup.rs):
 
-## 🔄 Releases
-
-VertexNote uses **semantic-release** with Conventional Commits. Releases are published from the manual GitHub Actions release workflow after `main` is ready.
-
-- Use Conventional Commits: `feat: ...`, `fix: ...`, `chore: ...`
-- Breaking changes: use `!` or a `BREAKING CHANGE:` footer
-- Release tags use the `vertex-note-v{version}` format to avoid collisions with inherited Xournal++ tags
-- Release notes are grouped with emoji categories
-- Changelog generation is configured through `pyproject.toml` and `templates/CHANGELOG.md.j2`
-
-Examples:
-
-```text
-feat: add geometry object model
-fix: preserve fallback stroke bounds
-test: cover vertex edge validation
-chore: update release metadata
+```sh
+cargo run --release -p vertex-app -- document.xopp
 ```
 
----
+[docs/rust-port.md](docs/rust-port.md) has the design, the known gaps and the roadmap.
 
-## 🧪 Testing
+## Documentation
 
-Targeted unit tests live under `test/unit_tests`.
+- [Architecture of the geometry model](docs/vertex-note-architecture.md)
+- [Rust port](docs/rust-port.md)
+- [Development on Windows](docs/windows-mingw64.md)
+- [Licensing](docs/licensing.md)
+- [Contributing](CONTRIBUTING.md) and [rules for coding agents](AGENTS.md)
+- [Changelog](CHANGELOG.md)
 
-```bash
-cmake -S . -B build -DENABLE_GTEST=ON
-cmake --build build --target test-units
-ctest --test-dir build
-```
+## License
 
-When touching geometry, add focused tests before integrating the code into rendering, input handling, or serialization.
+VertexNote as a whole is distributed under the [GNU AGPL, version 3 or later](LICENSE). Code inherited from
+Xournal++ stays under GPL-2.0-or-later, and some icons have licenses of their own. See
+[docs/licensing.md](docs/licensing.md).
 
----
+## Credits
 
-## 🤝 Contributing
-
-PRs are welcome once the public fork is connected. Please:
-
-- Keep commits small and conventional
-- Preserve existing Xournal++ behavior unless the change is explicitly VertexNote-related
-- Prefer incremental refactors over rewrites
-- Add tests for geometry model, snapping, serialization, undo/redo, and user-facing regressions
-- Document architectural tradeoffs when touching shared model or rendering paths
-
----
-
-## 📄 License
-
-GPL-2.0-or-later, inherited from Xournal++.
-
----
-
-## 🙏 Credits
-
-- VertexNote is based on **Xournal++** by the Xournal++ team and contributors
-- VertexNote itself builds on ideas and code from the original Xournal project
-
----
+VertexNote is built on the work of the [Xournal++](https://github.com/xournalpp/xournalpp) contributors, and on
+Xournal by Denis Auroux.
 
 ## Support
 
