@@ -1009,7 +1009,7 @@ impl Session {
         let id = *self.editor.ids().get(page)?;
         let texts = self.texts.get_or_insert_with(TextRenderer::new);
         let found = self.editor.find(page, |element| {
-            matches!(element, Element::Text(_)) && self.editor.is_at(element, at, 0.0, texts)
+            matches!(element, Element::Text(_)) && self.editor.is_at(element, at, self.grab, texts)
         });
         let original = found.and_then(|at| self.editor.element(at)).cloned();
         let text = match original.as_deref() {
@@ -1890,7 +1890,8 @@ mod tests {
         session.typing_mut().unwrap().text = "Hello".into();
         session.finish_typing();
         assert_eq!(elements(&session).len(), 1);
-        let typing = session.start_typing(0, [110.0, 100.0]).unwrap();
+        // Slightly beside the text, like most clicks at its start.
+        let typing = session.start_typing(0, [99.0, 100.0]).unwrap();
         assert_eq!(typing.text.text, "Hello");
         assert_eq!(session.hidden().unwrap().1.len(), 1);
         session.typing_mut().unwrap().text = String::new();

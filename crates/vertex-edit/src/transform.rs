@@ -72,21 +72,47 @@ impl Transform {
 
     /// Bounds of a transformed rectangle.
     pub fn rect(&self, rect: &Rect) -> Rect {
-        let corners = corners(rect).map(|corner| self.apply(corner));
-        let values = |axis: usize| corners.map(|corner| corner[axis]);
-        let min = |axis| values(axis).into_iter().fold(f64::INFINITY, f64::min);
-        let max = |axis| values(axis).into_iter().fold(f64::NEG_INFINITY, f64::max);
-        Rect {
-            left: min(0),
-            top: min(1),
-            right: max(0),
-            bottom: max(1),
+        bounds(corners(rect).map(|corner| self.apply(corner)))
+    }
+
+    /// Whether the transformations only differ by an offset.
+    pub fn has_shape_of(&self, other: &Self) -> bool {
+        const TOLERANCE: f64 = 1e-6;
+        self.x.distance(other.x) < TOLERANCE && self.y.distance(other.y) < TOLERANCE
+    }
+
+    /// Where a rectangle that was transformed by this one would be after `other` instead. Rotations are ignored.
+    pub fn carry(&self, other: &Self, rect: &Rect) -> Rect {
+        let determinant = self.x.cross(self.y);
+        if determinant.abs() < 1e-12 {
+            return *rect;
         }
+        let inverse = |p: Vec2| {
+            let p = p - self.offset;
+            Vec2::new(p.cross(self.y) / determinant, self.x.cross(p) / determinant)
+        };
+        let map = |[x, y]: [f64; 2]| {
+            let p = other.map(inverse(Vec2::new(x, y)));
+            [p.x, p.y]
+        };
+        bounds(corners(rect).map(map))
     }
 
     /// How much lengths grow on average.
     fn factor(&self) -> f64 {
         self.x.cross(self.y).abs().sqrt()
+    }
+}
+
+fn bounds(corners: [[f64; 2]; 4]) -> Rect {
+    let values = |axis: usize| corners.map(|corner| corner[axis]);
+    let min = |axis| values(axis).into_iter().fold(f64::INFINITY, f64::min);
+    let max = |axis| values(axis).into_iter().fold(f64::NEG_INFINITY, f64::max);
+    Rect {
+        left: min(0),
+        top: min(1),
+        right: max(0),
+        bottom: max(1),
     }
 }
 
@@ -243,5 +269,21 @@ mod tests {
         assert!(Freedom::of([&stroke]).rotate);
         assert!(recolored(&text, Color::BLACK).is_none());
         assert!(recolored(&text, Color::WHITE).is_some());
+    }
+
+    #[test]
+    fn images_follow_what_they_show() {
+        let rect = Rect {
+            left: 10.0,
+            top: 10.0,
+            right: 30.0,
+            bottom: 20.0,
+        };
+        let first = Transform::scaled([10.0, 10.0], 2.0, 1.0);
+        let second = Transform::scaled([10.0, 10.0], 3.0, 2.0).then(Transform::moved([5.0, 0.0]));
+        assert!(!first.has_shape_of(&second));
+        assert!(first.has_shape_of(&first.then(Transform::moved([1.0, 2.0]))));
+        let carried = first.carry(&second, &first.rect(&rect));
+        assert_eq!(carried, second.rect(&rect));
     }
 }

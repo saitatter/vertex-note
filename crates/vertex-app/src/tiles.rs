@@ -193,7 +193,7 @@ fn swap_red_and_blue(pixels: &mut [u8]) {
 }
 
 /// GPUI expects BGRA. Pages are opaque, so there is no alpha to undo.
-fn to_image(bitmap: Bitmap) -> Option<Arc<RenderImage>> {
+pub fn to_image(bitmap: Bitmap) -> Option<Arc<RenderImage>> {
     let (width, height) = (bitmap.width(), bitmap.height());
     let mut pixels = bitmap.take();
     swap_red_and_blue(&mut pixels);
@@ -267,6 +267,8 @@ pub struct Tiles {
     changes: HashMap<PageId, Vec<Change>>,
     /// What the worker gets, with the number of changes.
     snapshots: HashMap<PageId, (usize, Arc<Page>)>,
+    /// Elements that are not drawn, as the window shows them in another way.
+    hidden: Option<(PageId, Vec<Arc<Element>>)>,
     scale: u32,
     /// Scale of the tiles that are shown until those of the current scale are complete.
     substitute: Option<u32>,
@@ -290,6 +292,7 @@ impl Tiles {
             tiles: HashMap::new(),
             changes: HashMap::new(),
             snapshots: HashMap::new(),
+            hidden: None,
             scale: 0,
             substitute: None,
             complete: false,
@@ -327,6 +330,39 @@ impl Tiles {
                 },
             ),
         }
+    }
+
+    pub fn hide(&mut self, hidden: Option<(PageId, Vec<Arc<Element>>)>) {
+        let same = match (&hidden, &self.hidden) {
+            (None, None) => true,
+            (Some((page, new)), Some((old_page, old))) => {
+                let mut pairs = new.iter().zip(old);
+                page == old_page
+                    && new.len() == old.len()
+                    && pairs.all(|(new, old)| Arc::ptr_eq(new, old))
+            }
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        let old = std::mem::replace(&mut self.hidden, hidden.clone());
+        for (page, elements) in old.into_iter().chain(hidden) {
+            self.update(Event::Changed(page, elements));
+        }
+    }
+
+    /// Whether everything that is shown of a page is up to date.
+    pub fn is_current(&self, page: PageId) -> bool {
+        let mut tiles = self.tiles.iter();
+        self.complete
+            && tiles
+                .all(|(key, tile)| key.page != page || key.scale != self.scale || !tile.outdated)
+    }
+
+    /// Number of changes of a page.
+    pub fn revision(&self, page: PageId) -> usize {
+        self.changes.get(&page).map_or(0, Vec::len)
     }
 
     fn push(&mut self, page: PageId, change: Change) {
@@ -416,7 +452,18 @@ impl Tiles {
         }
         let sources: HashMap<_, _> = pages().map(|(id, page, _)| (id, page)).collect();
         let jobs = requested.iter().map(|&(key, revision)| {
-            let copy = || (revision, Arc::new(sources[&key.page].clone()));
+            let copy = || {
+                let mut page = sources[&key.page].clone();
+                if let Some((_, hidden)) = self.hidden.as_ref().filter(|(id, _)| *id == key.page) {
+                    let hidden: HashSet<_> = hidden.iter().map(Arc::as_ptr).collect();
+                    for layer in &mut page.layers {
+                        layer
+                            .elements
+                            .retain(|element| !hidden.contains(&Arc::as_ptr(element)));
+                    }
+                }
+                (revision, Arc::new(page))
+            };
             let snapshot = self.snapshots.entry(key.page).or_insert_with(copy);
             if snapshot.0 != revision {
                 *snapshot = copy();
@@ -459,6 +506,50 @@ impl Tiles {
     /// Images that will not be painted anymore, and should be freed.
     pub fn take_unused(&mut self) -> Vec<Arc<RenderImage>> {
         std::mem::take(&mut self.unused)
+    }
+}
+
+/// Like [`to_image`], for bitmaps that are transparent.
+pub fn to_sprite(mut bitmap: Bitmap) -> Option<Arc<RenderImage>> {
+    for pixel in bitmap.data_mut().as_chunks_mut::<4>().0 {
+        let alpha = u32::from(pixel[3]);
+        for channel in &mut pixel[..3] {
+            let color = (u32::from(*channel) * 255 + alpha / 2).checked_div(alpha);
+            *channel = color.unwrap_or(0).min(255) as u8;
+        }
+    }
+    to_image(bitmap)
+}
+
+type Task = Box<dyn FnOnce(&mut Renderer) + Send>;
+
+/// Another thread, for drawings other than those of the visible pages.
+pub struct Artist(std::sync::mpsc::Sender<Task>);
+
+impl Artist {
+    pub fn start(pdf: Option<Arc<Vec<u8>>>) -> Self {
+        let (sender, tasks) = std::sync::mpsc::channel::<Task>();
+        std::thread::spawn(move || {
+            let mut renderer = Renderer::with_pdf(pdf.clone());
+            for task in tasks {
+                if catch_unwind(AssertUnwindSafe(|| task(&mut renderer))).is_err() {
+                    renderer = Renderer::with_pdf(pdf.clone());
+                }
+            }
+        });
+        Self(sender)
+    }
+
+    /// The result never arrives if drawing fails.
+    pub fn draw<T: Send + 'static>(
+        &self,
+        task: impl FnOnce(&mut Renderer) -> T + Send + 'static,
+    ) -> async_channel::Receiver<T> {
+        let (sender, result) = async_channel::bounded(1);
+        let _ = self.0.send(Box::new(move |renderer| {
+            let _ = sender.send_blocking(task(renderer));
+        }));
+        result
     }
 }
 
@@ -680,5 +771,32 @@ mod tests {
                 .iter()
                 .all(|p| p.scale == 1.3)
         );
+    }
+
+    #[test]
+    fn hidden_elements_are_not_drawn() {
+        let mut fixture = Fixture::new();
+        let element = stroke(200.0);
+        fixture.editor.add(0, "Write", vec![element.clone()]);
+        fixture.settle(1.0, WINDOW);
+        let page = fixture.editor.ids()[0];
+        let red = |fixture: &Fixture| {
+            let images = fixture.tiles.images(page);
+            let mut pixels = images.iter().flat_map(|tile| {
+                let bytes = tile.image.as_bytes(0).unwrap();
+                bytes.as_chunks::<4>().0.iter()
+            });
+            pixels.any(|pixel| pixel[0] == 0)
+        };
+        assert!(red(&fixture) && fixture.tiles.is_current(page));
+        fixture.tiles.hide(Some((page, vec![element.clone()])));
+        assert!(!fixture.tiles.is_current(page));
+        fixture.settle(1.0, WINDOW);
+        assert!(!red(&fixture));
+        fixture.tiles.hide(Some((page, vec![element])));
+        assert!(fixture.tiles.is_current(page));
+        fixture.tiles.hide(None);
+        fixture.settle(1.0, WINDOW);
+        assert!(red(&fixture));
     }
 }

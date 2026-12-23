@@ -20,8 +20,8 @@ everything below the window can be tested without one, and be reused for export,
 ## Decisions
 
 - **Pages are rasterized by `vertex-render`, not by GPUI.** GPUI has no multiply blending for highlighters, and
-  export and screen have to look the same. Only the stroke being written is drawn by GPUI directly, and it is added
-  to the bitmap of the page once it is finished.
+  export and screen have to look the same. Only the stroke being written is drawn by GPUI directly, until
+  the bitmap of the page contains it. Selections that are moved are shown as an image, and hidden in the page meanwhile.
 - **The window never waits for a drawing.** `vertex-app/src/tiles.rs` splits the pages into tiles, which a thread draws
   from a copy of the page. Elements are shared between copies, so that these are cheap. Until a tile is ready, the one
   of the previous zoom level or revision is shown.
@@ -35,35 +35,43 @@ everything below the window can be tested without one, and be reused for export,
   alternative that the AGPL now permits.
 - **Damaged documents are never overwritten.** `Loaded::safe_to_overwrite` is only true if nothing was lost while
   reading; otherwise "Save" asks for a new name.
+- **Everything with a name is a command.** `vertex-app/src/commands.rs` lists them with label, icon, and shortcut.
+  Menus, the toolbar, and the settings refer to their ids.
+- **The settings are separate from those of the Qt application**, in `vertexnote.toml` of the configuration directory.
+  `VERTEXNOTE_HOME` names another directory for settings and backups; use it whenever the application is tested.
+- **The English text is the key of a translation.** `crates/vertex-app/locales` has a file for every other language,
+  and a test fails if one of them lacks something.
 - **Plugins get a new API.** The Lua API of the C++ version is not carried over, so existing plugins, including those
   for Xournal++, have to be rewritten. This does not affect documents, which stay compatible.
 
 ## Status
 
-Works: opening and saving all documents in `test/files`, all paper styles, PDF and image backgrounds, text, LaTeX
-images, geometry (display only), pen with pressure (Windows), highlighter, stroke eraser, undo/redo, zoom.
+Works:
+
+- Documents: opening and saving everything in `test/files`, annotating PDFs, backups and recovery after a crash.
+- Writing: pen with pressure (Windows), highlighter, erasers, laser pointer, shapes and their recognition, text,
+  images, selections with moving, scaling, rotating, copying and pasting.
+- Pages and layers: adding, removing, moving, and duplicating them; page formats and backgrounds; thumbnails.
+- Geometry: drawing with snapping, editing of vertices, edges, faces, and constraints, boxes and extrusion.
+- Fingers move and zoom, or write; they are ignored while a pen is close (Windows).
+- Settings, shortcuts, and a toolbar that can be changed; English and Romanian.
 
 Known gaps in what exists:
 
 - Text uses the line height of `cosmic-text`, not of Pango, so long texts are slightly off.
+- Geometry only merges with what it touches if both have the same color and width.
 - The shell was only tested on Windows, and pens only with injected input rather than real hardware.
 
 ## Roadmap
 
-Each step is a pull request of its own, with tests. The C++ code only receives fixes in the meantime.
+The C++ code only receives fixes in the meantime.
 
-1. **Foundation:** autosave and recovery after a crash.
-2. **Everyday writing:** selection with moving, scaling, copying and pasting; an eraser that cuts strokes; free choice
-   of colors and widths; page operations and backgrounds; layers; editing of text and images; settings; touch
-   gestures with palm rejection. Done when notes can be taken for a week without the Qt application.
-3. **Geometry:** the shape tools on `vertex-geometry` with visible snapping, editing of vertices and constraints, and
-   the 3D tools. The solver and snapping exist, but are not connected to the window yet.
-4. **PDF:** text selection, search, links and outline; export to PDF, PNG and SVG (`krilla` is a candidate for
+1. **PDF:** text selection, search, links and outline; export to PDF, PNG and SVG (`krilla` is a candidate for
    writing PDF).
-5. **Rest of the feature set:** audio (`cpal`), LaTeX, plugins, translations, configurable toolbars.
-6. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
+2. **Rest of the feature set:** audio (`cpal`), LaTeX, plugins.
+3. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
 
-Not verified yet, as it needs hardware or an installation: real pens in both applications, the Windows installer with
+Not verified yet, as it needs hardware or an installation: real pens and touch screens in both applications, the Windows installer with
 its file association, the macOS bundle, and the GPUI application on Linux and macOS.
 
 ## Checking against the C++ version

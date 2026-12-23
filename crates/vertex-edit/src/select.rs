@@ -65,8 +65,8 @@ fn is_at(element: &Element, point: [f64; 2], radius: f64, texts: &mut TextRender
         Element::Geometry(geometry) => geometry.object.part_at(position, radius).is_some(),
         _ => {
             let frame = frame(element, texts);
-            (frame.left..=frame.right).contains(&point[0])
-                && (frame.top..=frame.bottom).contains(&point[1])
+            let within = |from: f64, to: f64, at: f64| (from - radius..=to + radius).contains(&at);
+            within(frame.left, frame.right, point[0]) && within(frame.top, frame.bottom, point[1])
         }
     }
 }

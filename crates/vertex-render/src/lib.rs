@@ -145,34 +145,62 @@ impl Renderer {
             if !area.intersects(bounds, scale) {
                 continue;
             }
-            match &**element {
-                Element::Stroke(stroke) => stroke_onto(&mut target, stroke, view),
-                Element::Geometry(geometry) => draw_geometry(&mut target, geometry, view),
-                Element::Text(text) => {
-                    let renderer = self.text.get_or_insert_with(text::TextRenderer::new);
-                    renderer.draw(&mut target, text, view);
+            self.element(&mut target, element, view);
+        }
+        self.indexed = Some(indexed);
+        Some(target)
+    }
+
+    fn element(&mut self, target: &mut Pixmap, element: &Arc<Element>, view: View) {
+        match &**element {
+            Element::Stroke(stroke) => stroke_onto(target, stroke, view),
+            Element::Geometry(geometry) => draw_geometry(target, geometry, view),
+            Element::Text(text) => {
+                let renderer = self.text.get_or_insert_with(text::TextRenderer::new);
+                renderer.draw(target, text, view);
+            }
+            Element::Image(image) => {
+                let source = Source::Element(element.clone(), 0);
+                if let Some(bitmap) = self.cache.get(source, || decode(&image.data)) {
+                    place(target, bitmap, &image.rect, view);
                 }
-                Element::Image(image) => {
-                    let source = Source::Element(element.clone(), 0);
-                    if let Some(bitmap) = self.cache.get(source, || decode(&image.data)) {
-                        place(&mut target, bitmap, &image.rect, view);
-                    }
-                }
-                Element::Tex(tex) => {
-                    let width = (tex.rect.right - tex.rect.left) * f64::from(scale);
-                    let width = width.ceil().clamp(1.0, MAX_TEX_WIDTH) as u32;
-                    let source = Source::Element(element.clone(), width);
-                    let draw = || match Pdf::new(tex.data.clone()) {
-                        Ok(pdf) => formula(&pdf, width),
-                        _ => decode(&tex.data),
-                    };
-                    if let Some(bitmap) = self.cache.get(source, draw) {
-                        place(&mut target, bitmap, &tex.rect, view);
-                    }
+            }
+            Element::Tex(tex) => {
+                let width = (tex.rect.right - tex.rect.left) * f64::from(view.scale);
+                let width = width.ceil().clamp(1.0, MAX_TEX_WIDTH) as u32;
+                let source = Source::Element(element.clone(), width);
+                let draw = || match Pdf::new(tex.data.clone()) {
+                    Ok(pdf) => formula(&pdf, width),
+                    _ => decode(&tex.data),
+                };
+                if let Some(bitmap) = self.cache.get(source, draw) {
+                    place(target, bitmap, &tex.rect, view);
                 }
             }
         }
-        self.indexed = Some(indexed);
+    }
+
+    /// Draws elements on nothing, from the origin up to a size in page units.
+    pub fn elements(
+        &mut self,
+        elements: &[Arc<Element>],
+        size: [f64; 2],
+        scale: f32,
+    ) -> Option<Pixmap> {
+        let [width, height] = size.map(|length| (length * f64::from(scale)).ceil().max(1.0));
+        if width.max(height) > f64::from(MAX_SIDE) {
+            return None;
+        }
+        let area = Area {
+            left: 0,
+            top: 0,
+            width: width as u32,
+            height: height as u32,
+        };
+        let mut target = Pixmap::new(area.width, area.height)?;
+        for element in elements {
+            self.element(&mut target, element, View::new(area, scale));
+        }
         Some(target)
     }
 
@@ -308,6 +336,43 @@ fn union(parts: impl IntoIterator<Item = Rect>) -> Rect {
         right: all.right.max(part.right).max(part.left),
         bottom: all.bottom.max(part.bottom).max(part.top),
     })
+}
+
+/// Checks an image, and converts it unless every program that reads documents can show it as it is.
+/// Also returns its width and height in pixels.
+pub fn importable(data: Vec<u8>) -> Option<(Vec<u8>, [u32; 2])> {
+    use image::ImageDecoder;
+    use image::metadata::Orientation;
+    let reader = image::ImageReader::new(std::io::Cursor::new(&data));
+    let reader = reader.with_guessed_format().ok()?;
+    let format = reader.format()?;
+    let mut decoder = reader.into_decoder().ok()?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
+    let common = matches!(format, image::ImageFormat::Png | image::ImageFormat::Jpeg);
+    if common && orientation == Orientation::NoTransforms {
+        return Some((data, [image.width(), image.height()]));
+    }
+    image.apply_orientation(orientation);
+    let mut converted = std::io::Cursor::new(vec![]);
+    image
+        .write_to(&mut converted, image::ImageFormat::Png)
+        .ok()?;
+    Some((converted.into_inner(), [image.width(), image.height()]))
+}
+
+/// Width and height of the pages of a PDF, in page units.
+pub fn pdf_pages(data: &Arc<Vec<u8>>) -> Option<Vec<[f64; 2]>> {
+    let data = data.clone();
+    let read = move || {
+        let pdf = Pdf::new(data).ok()?;
+        let sizes = pdf.pages().iter().map(|page| {
+            let (width, height) = page.render_dimensions();
+            [f64::from(width), f64::from(height)]
+        });
+        Some(sizes.collect())
+    };
+    catch_unwind(AssertUnwindSafe(read)).ok()?
 }
 
 fn decode(data: &[u8]) -> Option<Pixmap> {

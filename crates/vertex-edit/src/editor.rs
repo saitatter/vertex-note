@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use vertex_render::Renderer;
-use vertex_xopp::{Document, Element, Layer, Page, SaveError};
+use vertex_xopp::{Background, Document, Element, Layer, Page, PdfSource, SaveError};
 
 use crate::touches;
 
@@ -220,6 +220,29 @@ impl Editor {
         let mut editor = Self::with(loaded.document, target);
         editor.directory = directory_of(Some(path));
         Ok((editor, loaded.warnings))
+    }
+
+    /// A new document that shows the pages of a PDF.
+    pub fn annotate(path: &Path, data: Arc<Vec<u8>>, sizes: &[[f64; 2]]) -> Self {
+        let pages = sizes
+            .iter()
+            .enumerate()
+            .map(|(page, [width, height])| Page {
+                width: *width,
+                height: *height,
+                background: Background::Pdf { page },
+                ..Page::default()
+            });
+        let document = Document {
+            pdf: Some(PdfSource {
+                path: std::path::absolute(path).unwrap_or_else(|_| path.to_owned()),
+                attached: false,
+                data: Some(data),
+            }),
+            pages: pages.collect(),
+            ..Document::default()
+        };
+        Self::with(document, None)
     }
 
     pub fn document(&self) -> &Document {
@@ -505,6 +528,18 @@ impl Editor {
         if self.ids.len() > 1 && at < self.ids.len() {
             self.replace_pages("Delete page", at, 1, vec![]);
         }
+    }
+
+    /// The copy follows the original.
+    pub fn duplicate_page(&mut self, at: usize) {
+        let Some(mut page) = self.document.pages.get(at).cloned() else {
+            return;
+        };
+        // Selections tell elements by their identity.
+        for element in page.layers.iter_mut().flat_map(|layer| &mut layer.elements) {
+            *element = Arc::new(Element::clone(element));
+        }
+        self.insert_pages(at + 1, vec![page]);
     }
 
     /// `to` is the index the page has afterwards.
