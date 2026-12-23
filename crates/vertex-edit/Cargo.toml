@@ -12,6 +12,7 @@ publish.workspace = true
 vertex-geometry.workspace = true
 vertex-render.workspace = true
 vertex-xopp.workspace = true
+serde = { version = "1", features = ["derive"] }
 
 [lints]
 workspace = true

@@ -636,7 +636,11 @@ impl Editor {
     }
 
     /// The topmost visible element that fulfills a condition.
-    pub fn find(&self, page: usize, condition: impl Fn(&Element) -> bool) -> Option<Position> {
+    pub fn find(
+        &self,
+        page: usize,
+        mut condition: impl FnMut(&Element) -> bool,
+    ) -> Option<Position> {
         let layers = self.document.pages.get(page)?.layers.iter().enumerate();
         let mut visible = layers.rev().filter(|(_, layer)| layer.visible);
         visible.find_map(|(layer, content)| {

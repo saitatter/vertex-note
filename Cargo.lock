@@ -5201,6 +5201,7 @@ dependencies = [
 name = "vertex-edit"
 version = "0.4.0-alpha.0"
 dependencies = [
+ "serde",
  "vertex-geometry",
  "vertex-render",
  "vertex-xopp",

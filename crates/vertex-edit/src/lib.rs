@@ -3,17 +3,23 @@
 
 mod editor;
 mod erase;
+mod parts;
 mod recognize;
 mod recovery;
 mod select;
+mod session;
 pub mod shape;
 mod stroke;
+mod tools;
 mod transform;
 
 pub use editor::{Editor, Event, PageId, Position, Saved, Snapshot};
 pub use erase::cut;
+pub use parts::{CONSTRAINTS, Side};
 pub use recognize::recognize;
 pub use recovery::{Abandoned, Backup, Recovery};
 pub use select::{Arrange, Layers, Selection, copy, frame, parse, union};
+pub use session::{Chosen, Handle, Overlay, Parts, Pointer, Session, Typing};
 pub use stroke::{Draft, touches};
+pub use tools::{EraserMode, Options, Style, Tool};
 pub use transform::{Freedom, Transform, corners, recolored, transformed, with_width};

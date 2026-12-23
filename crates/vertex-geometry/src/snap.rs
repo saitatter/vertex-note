@@ -28,6 +28,23 @@ pub struct Grid {
     pub offset: Vec2,
 }
 
+impl Grid {
+    /// The spacing must not be zero.
+    pub fn nearest(&self, point: Vec2) -> SnapTarget {
+        let round = |v: f64, step: f64, offset: f64| ((v - offset) / step).round() * step + offset;
+        SnapTarget {
+            kind: SnapKind::Grid,
+            point: Vec2::new(
+                round(point.x, self.spacing.x, self.offset.x),
+                round(point.y, self.spacing.y, self.offset.y),
+            ),
+            object: None,
+            vertex: None,
+            edge: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Segment {
     object: ObjectId,
@@ -131,6 +148,17 @@ impl SnapIndex {
 
     /// Best target within `radius` page units of `point`, falling back to the grid.
     pub fn snap(&self, point: Vec2, radius: f64, grid: Option<Grid>) -> Option<SnapTarget> {
+        self.snap_except(point, radius, grid, |_| false)
+    }
+
+    /// Like [`Self::snap`], but ignores some targets.
+    pub fn snap_except(
+        &self,
+        point: Vec2,
+        radius: f64,
+        grid: Option<Grid>,
+        ignored: impl Fn(&SnapTarget) -> bool,
+    ) -> Option<SnapTarget> {
         let mut found: Vec<SnapTarget> = vec![];
         let mut segments: Vec<Segment> = vec![];
         for item in self.nearby(&Bounds::around(point, radius)) {
@@ -158,24 +186,9 @@ impl SnapIndex {
                 }
             }
         }
-        if let Some(Grid { spacing, offset }) =
-            grid.filter(|g| g.spacing.x > 0.0 && g.spacing.y > 0.0)
-        {
-            let round =
-                |v: f64, step: f64, offset: f64| ((v - offset) / step).round() * step + offset;
-            let snapped = Vec2::new(
-                round(point.x, spacing.x, offset.x),
-                round(point.y, spacing.y, offset.y),
-            );
-            let kind = SnapKind::Grid;
-            found.push(SnapTarget {
-                kind,
-                point: snapped,
-                object: None,
-                vertex: None,
-                edge: None,
-            });
-        }
+        found.retain(|target| !ignored(target));
+        let grid = grid.filter(|g| g.spacing.x > 0.0 && g.spacing.y > 0.0);
+        found.extend(grid.map(|grid| grid.nearest(point)));
 
         let distance = |t: &SnapTarget| t.point.distance(point);
         found
