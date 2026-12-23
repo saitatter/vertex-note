@@ -3,6 +3,7 @@
 
 mod cache;
 mod paper;
+mod reading;
 mod text;
 
 use std::collections::HashMap;
@@ -34,6 +35,7 @@ const PDF_BLOCK: u32 = 2048;
 const MAX_TEX_WIDTH: f64 = 4096.0;
 
 /// Premultiplied RGBA bitmap.
+pub use reading::{Character, Content, Entry, Gap, Link, Target};
 pub use text::TextRenderer;
 pub use tiny_skia::Pixmap as Bitmap;
 
