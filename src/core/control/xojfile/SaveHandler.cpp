@@ -275,13 +275,14 @@ void SaveHandler::visitPage(XmlNode* root, ConstPageRef p, const Document* doc, 
 
             if (doc->isAttachPdf()) {
                 background->setAttrib(vn::xml_attrs::DOMAIN_STR, Domain::NAMES[Domain::ATTACH]);
-                auto filepath = doc->getFilepath();
-                Util::clearExtensions(filepath);
-                filepath += ".xopp.bg.pdf";
+                // LoadHandler resolves attachments relative to the file being written, not to its old location
+                auto filepath = target;
+                filepath += ".bg.pdf";
                 background->setAttrib(vn::xml_attrs::FILENAME_STR, "bg.pdf");
 
                 std::string errorMessage;
-                if (!exists(filepath)) {
+                // A leftover attachment of another document must not be picked up as our background
+                if (doc->getFilepath() != target || !exists(filepath)) {
                     doc->getPdfDocument().save(filepath, &errorMessage);
                 }
 
@@ -362,7 +363,16 @@ void SaveHandler::writeBackgroundName(XmlNode* background, ConstPageRef p) {
 }
 
 void SaveHandler::saveTo(const fs::path& filepath, ProgressListener* listener) {
-    GzOutputStream out(filepath);
+    // Write to a temporary sibling first: a crash or a full disk must never destroy the previous version.
+    std::error_code ec;
+    fs::path destination = fs::is_symlink(filepath, ec) ? fs::canonical(filepath, ec) : filepath;
+    if (destination.empty()) {
+        destination = filepath;
+    }
+    fs::path temporary = destination;
+    temporary += ".tmp~";
+
+    GzOutputStream out(temporary);
 
     if (!out.getLastError().empty()) {
         this->errorMessage = out.getLastError();
@@ -373,8 +383,25 @@ void SaveHandler::saveTo(const fs::path& filepath, ProgressListener* listener) {
 
     out.close();
 
-    if (this->errorMessage.empty()) {
-        this->errorMessage = out.getLastError();
+    if (!out.getLastError().empty()) {
+        if (!this->errorMessage.empty()) {
+            this->errorMessage += "\n";
+        }
+        this->errorMessage += out.getLastError();
+        fs::remove(temporary, ec);
+        return;
+    }
+
+    if (const auto previous = fs::status(destination, ec); !ec && fs::exists(previous)) {
+        fs::permissions(temporary, previous.permissions(), ec);
+    }
+    fs::rename(temporary, destination, ec);
+    if (ec) {
+        if (!this->errorMessage.empty()) {
+            this->errorMessage += "\n";
+        }
+        this->errorMessage += FS(_F("Could not replace \"{1}\": {2}") % destination.u8string() % ec.message());
+        fs::remove(temporary, ec);
     }
 }
 
