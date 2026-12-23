@@ -286,7 +286,7 @@ void QtAppShell::savePersistentUiState() {
 
     QStringList recentEntries;
     for (const auto& path: this->recentFiles.recentFiles()) {
-        recentEntries.push_back(QString::fromStdString(path.string()));
+        recentEntries.push_back(QString::fromStdWString(path.wstring()));
     }
     settings.setValue(QStringLiteral("recentDocuments/files"), recentEntries);
     settings.setValue(QStringLiteral("window/geometry"), this->window.saveGeometry());

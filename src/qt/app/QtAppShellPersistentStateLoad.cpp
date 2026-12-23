@@ -670,7 +670,7 @@ void QtAppShell::loadPersistentUiState() {
     recentPaths.reserve(static_cast<std::size_t>(recentEntries.size()));
     for (const auto& entry: recentEntries) {
         if (!entry.trimmed().isEmpty()) {
-            recentPaths.emplace_back(entry.toStdString());
+            recentPaths.emplace_back(entry.toStdWString());
         }
     }
     this->recentFiles.setRecentFiles(recentPaths);

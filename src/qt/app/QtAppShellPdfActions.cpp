@@ -31,7 +31,7 @@ void QtAppShell::annotatePdf() {
     }
 
     std::string error;
-    const auto path = std::filesystem::path(filePath.toStdString());
+    const auto path = std::filesystem::path(filePath.toStdWString());
     if (!this->documentController.loadPdfAsDocument(path, attachAnswer == QMessageBox::Yes, &error)) {
         this->dialogs.showError("Annotate PDF Failed",
                                 error.empty() ? "VertexNote could not open this PDF." : error);
@@ -74,7 +74,7 @@ void QtAppShell::exportPdf() {
     QtDocumentExporter exp(renderer);
     std::string errorMsg;
     const auto& pages = this->documentController.snapshotPages();
-    if (exp.exportPdf(filePath.toStdString(), pages, &errorMsg)) {
+    if (exp.exportPdf(std::filesystem::path(filePath.toStdWString()), pages, &errorMsg)) {
         this->window.statusBar()->showMessage(QStringLiteral("PDF exported successfully"), 3000);
     } else {
         QMessageBox::warning(&this->window, QStringLiteral("Export Failed"),
@@ -108,7 +108,7 @@ void QtAppShell::exportPng() {
 
     QtDocumentExporter exp(renderer);
     std::string errorMsg;
-    if (exp.exportPng(filePath.toStdString(), pages[0], 2.0, &errorMsg)) {
+    if (exp.exportPng(std::filesystem::path(filePath.toStdWString()), pages[0], 2.0, &errorMsg)) {
         this->window.statusBar()->showMessage(QStringLiteral("PNG exported successfully"), 3000);
     } else {
         QMessageBox::warning(&this->window, QStringLiteral("Export Failed"),
