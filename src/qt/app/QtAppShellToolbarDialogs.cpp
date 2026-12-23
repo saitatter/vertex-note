@@ -4,14 +4,6 @@
  * Qt app shell toolbar and plugin dialogs.
  */
 
-#include "QtAppShell.h"
-
-#include <cstddef>
-#include <string>
-#include <unordered_set>
-#include <utility>
-#include <vector>
-
 #include <QAbstractItemView>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -26,7 +18,14 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
+#include "QtAppShell.h"
 #include "QtToolbarLayoutEngine.h"
 #include "QtToolbarProfileStore.h"
 
@@ -88,7 +87,7 @@ void QtAppShell::showToolbarCustomizeDialog() {
             "GEOMETRY_ROTATE", "GEOMETRY_SCALE", "GEOMETRY_3D_VERTEX", "GEOMETRY_3D_EDGE", "GEOMETRY_3D_BOX",
             "GEOMETRY_VIEW_WIREFRAME",
             "GEOMETRY_VIEW_VERTICES", "GEOMETRY_VIEW_LINKED", "GEOMETRY_VIEW_FACES", "SPACER", "SEPARATOR"};
-    const std::unordered_set<std::string> knownToolbarKeys(QT_TOOLBAR_KEYS.begin(), QT_TOOLBAR_KEYS.end());
+    const std::unordered_set<std::string_view> knownToolbarKeys(QT_TOOLBAR_KEYS.begin(), QT_TOOLBAR_KEYS.end());
 
     QtToolbarProfile customProfile;
     customProfile.id = std::string(QT_CUSTOM_PROFILE_ID);

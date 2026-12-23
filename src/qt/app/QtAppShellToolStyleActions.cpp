@@ -4,18 +4,18 @@
  * Qt app shell tool style actions.
  */
 
-#include "QtAppShell.h"
-
-#include <algorithm>
-#include <array>
-#include <cstddef>
-#include <string>
-
+#include <QAction>
 #include <QFont>
 #include <QFontDialog>
 #include <QSignalBlocker>
 #include <QStatusBar>
 #include <QString>
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <string>
+
+#include "QtAppShell.h"
 
 void QtAppShell::setPenLineStyle(const std::string& style) {
     auto& ts = this->window.canvas()->toolState();
