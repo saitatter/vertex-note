@@ -23,11 +23,14 @@ everything below the window can be tested without one, and be reused for export,
   to the bitmap of the page once it is finished.
 - **Pen pressure does not come from GPUI**, which only reports pens as mice on Windows and Linux.
   `vertex-app/src/pen.rs` reads the window messages (`WM_POINTER*`) before GPUI does. Other platforms need the same:
-  `NSEvent` monitors on macOS, XInput2 on X11. Wayland offers no way around the toolkit, so it needs a change in GPUI.
+  `NSEvent` monitors on macOS, XInput2 on X11. Wayland offers no way around the toolkit, so it needs a change in GPUI,
+  which is postponed: strokes have a constant width there.
 - **PDF pages are drawn by `hayro`**, which is written in Rust. Should its fidelity not suffice, MuPDF is an
   alternative that the AGPL now permits.
 - **Damaged documents are never overwritten.** `Loaded::safe_to_overwrite` is only true if nothing was lost while
   reading; otherwise "Save" asks for a new name.
+- **Plugins get a new API.** The Lua API of the C++ version is not carried over, so existing plugins, including those
+  for Xournal++, have to be rewritten. This does not affect documents, which stay compatible.
 
 ## Status
 
@@ -43,12 +46,22 @@ Known gaps in what exists:
 
 ## Roadmap
 
-1. **Everyday writing:** tiles in the background, layers, page operations, selection, text editing, autosave
-   and recovery, settings, touch gestures with palm rejection.
-2. **Geometry:** port the shape tools onto `vertex-geometry`, including constraints and the 3D tools.
-3. **PDF:** text selection, links, outline, export (`krilla` is a candidate for writing).
-4. **Rest of the feature set:** audio (`cpal`), LaTeX, Lua plugins (`mlua`), translations, toolbars.
-5. **Platforms:** pens on macOS, X11 and Wayland, installers, then removal of the C++ code.
+Each step is a pull request of its own, with tests. The C++ code only receives fixes in the meantime.
+
+1. **Foundation:** pages drawn as tiles in the background, autosave and recovery after a crash, audio recordings
+   kept in zip documents.
+2. **Everyday writing:** selection with moving, scaling, copying and pasting; an eraser that cuts strokes; free choice
+   of colors and widths; page operations and backgrounds; layers; editing of text and images; settings; touch
+   gestures with palm rejection. Done when notes can be taken for a week without the Qt application.
+3. **Geometry:** the shape tools on `vertex-geometry` with visible snapping, editing of vertices and constraints, and
+   the 3D tools. The solver and snapping exist, but are not connected to the window yet.
+4. **PDF:** text selection, search, links and outline; export to PDF, PNG and SVG (`krilla` is a candidate for
+   writing PDF).
+5. **Rest of the feature set:** audio (`cpal`), LaTeX, plugins, translations, configurable toolbars.
+6. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
+
+Not verified yet, as it needs hardware or an installation: real pens in both applications, the Windows installer with
+its file association, the macOS bundle, and the GPUI application on Linux and macOS.
 
 ## Checking against the C++ version
 
