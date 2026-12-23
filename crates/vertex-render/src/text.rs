@@ -33,6 +33,12 @@ fn parse_font(description: &str) -> (String, Weight, Style) {
     (words.join(" "), weight, style)
 }
 
+impl Default for TextRenderer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TextRenderer {
     pub fn new() -> Self {
         Self {
@@ -59,6 +65,18 @@ impl TextRenderer {
 
     /// Generous, as glyphs may extend beyond their line.
     pub fn bounds(&mut self, text: &Text) -> Rect {
+        let margin = text.size.clamp(0.5, 4096.0);
+        let frame = self.frame(text);
+        Rect {
+            left: frame.left - margin,
+            top: frame.top - margin,
+            right: frame.right + 0.05 * (frame.right - frame.left) + margin,
+            bottom: frame.bottom + margin,
+        }
+    }
+
+    /// The place that the lines take.
+    pub fn frame(&mut self, text: &Text) -> Rect {
         let size = (text.size as f32).clamp(0.5, 4096.0);
         let buffer = self.layout(text, size);
         let runs = buffer.layout_runs();
@@ -68,16 +86,15 @@ impl TextRenderer {
                 height.max(run.line_top + run.line_height),
             )
         });
-        let margin = f64::from(size);
         Rect {
-            left: text.x - margin,
-            top: text.y - margin,
-            right: text.x + f64::from(width) * 1.05 + margin,
-            bottom: text.y + f64::from(height) + margin,
+            left: text.x,
+            top: text.y,
+            right: text.x + f64::from(width),
+            bottom: text.y + f64::from(height),
         }
     }
 
-    pub fn draw(&mut self, target: &mut Pixmap, text: &Text, view: View) {
+    pub(crate) fn draw(&mut self, target: &mut Pixmap, text: &Text, view: View) {
         let size = text.size as f32 * view.scale;
         if !(0.5..=4096.0).contains(&size) {
             return;

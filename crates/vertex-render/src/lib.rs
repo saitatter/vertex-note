@@ -34,6 +34,7 @@ const PDF_BLOCK: u32 = 2048;
 const MAX_TEX_WIDTH: f64 = 4096.0;
 
 /// Premultiplied RGBA bitmap.
+pub use text::TextRenderer;
 pub use tiny_skia::Pixmap as Bitmap;
 
 /// Part of a page, in pixels at the scale it is drawn with.
