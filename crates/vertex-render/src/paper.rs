@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Paper styles, with the measurements used by Xournal++.
 
-use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Stroke};
 use vertex_xopp::{Color, PaperStyle};
+
+use crate::{View, draw_line, visible_width};
 
 /// 5 mm.
 const SQUARE: f32 = 14.17;
@@ -28,7 +30,7 @@ pub fn draw(
     paper: Color,
     width: f32,
     height: f32,
-    scale: f32,
+    view: View,
 ) {
     let luminance =
         0.299 * f32::from(paper.r) + 0.587 * f32::from(paper.g) + 0.114 * f32::from(paper.b);
@@ -89,9 +91,10 @@ pub fn draw(
         }
     };
 
-    let transform = Transform::from_scale(scale, scale);
+    let transform = view.transform();
+    let (width, opacity) = visible_width(LINE_WIDTH, view.scale);
     let stroke = Stroke {
-        width: LINE_WIDTH,
+        width,
         ..Stroke::default()
     };
     let mut paint = Paint {
@@ -99,11 +102,12 @@ pub fn draw(
         ..Paint::default()
     };
     paint.set_color_rgba8(color.r, color.g, color.b, 255);
-    if let Some(path) = lines.finish() {
-        target.stroke_path(&path, &paint, &stroke, transform, None);
-    }
     if let Some(path) = dots.finish() {
         target.fill_path(&path, &paint, FillRule::Winding, transform, None);
+    }
+    paint.shader.apply_opacity(opacity);
+    if let Some(path) = lines.finish() {
+        draw_line(target, &path, &paint, &stroke, view);
     }
     if style == PaperStyle::Lined {
         let mut margin = PathBuilder::new();
@@ -111,8 +115,9 @@ pub fn draw(
         margin.line_to(LINED_MARGIN, height);
         let color = pick(0xff0080, 0x220080);
         paint.set_color_rgba8(color.r, color.g, color.b, 255);
+        paint.shader.apply_opacity(opacity);
         if let Some(path) = margin.finish() {
-            target.stroke_path(&path, &paint, &stroke, transform, None);
+            draw_line(target, &path, &paint, &stroke, view);
         }
     }
 }

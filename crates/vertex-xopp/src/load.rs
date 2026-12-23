@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::alphabet;
@@ -439,7 +440,7 @@ impl Loader<'_> {
                 source
             }
             Some("pixmap") => {
-                let data = self.referenced_file(filename, attached);
+                let data = self.referenced_file(filename, attached).map(Arc::new);
                 Some(Background::Image(BackgroundImage {
                     path: filename.into(),
                     attached,
@@ -449,7 +450,7 @@ impl Loader<'_> {
             Some("pdf") => {
                 if !self.pdf_seen && !filename.is_empty() {
                     self.pdf_seen = true;
-                    let data = self.referenced_file(filename, attached);
+                    let data = self.referenced_file(filename, attached).map(Arc::new);
                     let pdf = PdfSource {
                         path: filename.into(),
                         attached,
@@ -635,7 +636,7 @@ impl Loader<'_> {
             .iter_mut()
             .rfind(|node| !matches!(node, Node::Unknown))
         {
-            layer.elements.extend(elements);
+            layer.elements.extend(elements.into_iter().map(Arc::new));
         }
     }
 

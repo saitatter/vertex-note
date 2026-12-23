@@ -10,7 +10,7 @@ documents can be opened in either of them at any time.
 | --- | --- | --- |
 | `vertex-geometry` | Geometry objects, constraint solver, snapping | nothing |
 | `vertex-xopp` | Document model, reading and writing `.xopp`/`.xoj` | `vertex-geometry` |
-| `vertex-render` | Draws pages into bitmaps on the CPU | `vertex-xopp` |
+| `vertex-render` | Draws pages, or parts of them, into bitmaps on the CPU | `vertex-xopp` |
 | `vertex-app` | Undo history, tools, GPUI window | all of the above |
 
 Only `vertex-app` knows about GPUI. This is deliberate: the API of GPUI is not stable yet, and
@@ -21,6 +21,11 @@ everything below the window can be tested without one, and be reused for export,
 - **Pages are rasterized by `vertex-render`, not by GPUI.** GPUI has no multiply blending for highlighters, and
   export and screen have to look the same. Only the stroke being written is drawn by GPUI directly, and it is added
   to the bitmap of the page once it is finished.
+- **The window never waits for a drawing.** `vertex-app/src/tiles.rs` splits the pages into tiles, which a thread draws
+  from a copy of the page. Elements are shared between copies, so that these are cheap. Until a tile is ready, the one
+  of the previous zoom level or revision is shown.
+- **Lines below one pixel are filled as outlines.** `tiny-skia` has a separate way to stroke them, which garbles them
+  at the edges of a bitmap and would make the borders of the tiles visible.
 - **Pen pressure does not come from GPUI**, which only reports pens as mice on Windows and Linux.
   `vertex-app/src/pen.rs` reads the window messages (`WM_POINTER*`) before GPUI does. Other platforms need the same:
   `NSEvent` monitors on macOS, XInput2 on X11. Wayland offers no way around the toolkit, so it needs a change in GPUI,
@@ -40,7 +45,6 @@ images, geometry (display only), pen with pressure (Windows), highlighter, strok
 Known gaps in what exists:
 
 - Audio recordings inside of zip documents are not kept. Such documents count as damaged for the rule above.
-- Pages are drawn on the UI thread as a whole. Large pages at high zoom need tiles and a background thread.
 - Text uses the line height of `cosmic-text`, not of Pango, so long texts are slightly off.
 - The shell was only tested on Windows, and pens only with injected input rather than real hardware.
 
@@ -48,8 +52,7 @@ Known gaps in what exists:
 
 Each step is a pull request of its own, with tests. The C++ code only receives fixes in the meantime.
 
-1. **Foundation:** pages drawn as tiles in the background, autosave and recovery after a crash, audio recordings
-   kept in zip documents.
+1. **Foundation:** autosave and recovery after a crash, audio recordings kept in zip documents.
 2. **Everyday writing:** selection with moving, scaling, copying and pasting; an eraser that cuts strokes; free choice
    of colors and widths; page operations and backgrounds; layers; editing of text and images; settings; touch
    gestures with palm rejection. Done when notes can be taken for a week without the Qt application.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use vertex_geometry::GeometryObject;
 
@@ -62,9 +63,10 @@ pub struct PdfSource {
     /// Attached PDFs travel with the document instead of being referenced.
     pub attached: bool,
     /// Contents; `None` if the file could not be read.
-    pub data: Option<Vec<u8>>,
+    pub data: Option<Arc<Vec<u8>>>,
 }
 
+/// Cheap to clone, as the contents are shared: other threads can work on a copy while the page is edited.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Page {
     pub width: f64,
@@ -110,7 +112,7 @@ pub enum Background {
 pub struct BackgroundImage {
     pub path: PathBuf,
     pub attached: bool,
-    pub data: Option<Vec<u8>>,
+    pub data: Option<Arc<Vec<u8>>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -129,7 +131,7 @@ pub enum PaperStyle {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layer {
     pub name: Option<String>,
-    pub elements: Vec<Element>,
+    pub elements: Vec<Arc<Element>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

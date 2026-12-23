@@ -2,6 +2,7 @@
 //! The open document and its undo history. Knows nothing about the UI.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use vertex_xopp::{Color, Document, Element, Page, Stroke, Tool};
 
@@ -18,7 +19,7 @@ pub struct Position {
 }
 
 enum Edit {
-    Insert(Position, Box<Element>),
+    Insert(Position, Arc<Element>),
     Remove(Position),
 }
 
@@ -76,34 +77,36 @@ impl Editor {
         Ok(())
     }
 
-    fn apply(&mut self, edit: Edit) -> Edit {
+    /// Returns the inverse, and the element that was added or removed.
+    fn apply(&mut self, edit: Edit) -> (Edit, Arc<Element>) {
         match edit {
             Edit::Insert(at, element) => {
                 self.document.pages[at.page].layers[at.layer]
                     .elements
-                    .insert(at.index, *element);
-                Edit::Remove(at)
+                    .insert(at.index, element.clone());
+                (Edit::Remove(at), element)
             }
             Edit::Remove(at) => {
                 let element = self.document.pages[at.page].layers[at.layer]
                     .elements
                     .remove(at.index);
-                Edit::Insert(at, Box::new(element))
+                (Edit::Insert(at, element.clone()), element)
             }
         }
     }
 
-    fn perform(&mut self, edit: Edit) {
+    fn perform(&mut self, edit: Edit) -> Arc<Element> {
         if self.saved.is_some_and(|saved| saved > self.undo.len()) {
             self.saved = None;
         }
         self.redo.clear();
-        let inverse = self.apply(edit);
+        let (inverse, element) = self.apply(edit);
         self.undo.push(inverse);
+        element
     }
 
     /// Adds to the topmost layer.
-    pub fn add(&mut self, page: usize, element: Element) {
+    pub fn add(&mut self, page: usize, element: Arc<Element>) {
         let Some(target) = self.document.pages.get_mut(page) else {
             return;
         };
@@ -112,32 +115,29 @@ impl Editor {
         }
         let layer = target.layers.len() - 1;
         let index = target.layers[layer].elements.len();
-        self.perform(Edit::Insert(
-            Position { page, layer, index },
-            Box::new(element),
-        ));
+        self.perform(Edit::Insert(Position { page, layer, index }, element));
     }
 
-    pub fn remove(&mut self, position: Position) {
-        self.perform(Edit::Remove(position));
+    pub fn remove(&mut self, position: Position) -> Arc<Element> {
+        self.perform(Edit::Remove(position))
     }
 
-    /// Returns the page that changed.
-    pub fn undo(&mut self) -> Option<usize> {
+    /// Returns the page that changed, and the element that was added or removed.
+    pub fn undo(&mut self) -> Option<(usize, Arc<Element>)> {
         let edit = self.undo.pop()?;
         let page = edit.page();
-        let inverse = self.apply(edit);
+        let (inverse, element) = self.apply(edit);
         self.redo.push(inverse);
-        Some(page)
+        Some((page, element))
     }
 
-    /// Returns the page that changed.
-    pub fn redo(&mut self) -> Option<usize> {
+    /// Returns the page that changed, and the element that was added or removed.
+    pub fn redo(&mut self) -> Option<(usize, Arc<Element>)> {
         let edit = self.redo.pop()?;
         let page = edit.page();
-        let inverse = self.apply(edit);
+        let (inverse, element) = self.apply(edit);
         self.undo.push(inverse);
-        Some(page)
+        Some((page, element))
     }
 
     /// Topmost stroke within `radius` of a point.
@@ -148,10 +148,13 @@ impl Editor {
             .enumerate()
             .rev()
             .find_map(|(layer, content)| {
-                let index = content.elements.iter().rposition(|element| match element {
-                    Element::Stroke(stroke) => touches(stroke, point, radius),
-                    _ => false,
-                })?;
+                let index = content
+                    .elements
+                    .iter()
+                    .rposition(|element| match &**element {
+                        Element::Stroke(stroke) => touches(stroke, point, radius),
+                        _ => false,
+                    })?;
                 Some(Position { page, layer, index })
             })
     }
@@ -245,10 +248,10 @@ impl Draft {
 mod tests {
     use super::*;
 
-    fn line(y: f64) -> Element {
+    fn line(y: f64) -> Arc<Element> {
         let mut draft = Draft::new(0, Tool::Pen, Color::hex(0), 2.0, [0.0, y], None);
         draft.push([10.0, y], None);
-        Element::Stroke(draft.finish().1)
+        Arc::new(Element::Stroke(draft.finish().1))
     }
 
     #[test]
@@ -258,7 +261,7 @@ mod tests {
         let before = editor.document.pages.clone();
         editor.remove(editor.stroke_at(0, [5.0, 20.5], 1.0).unwrap());
         assert_eq!(editor.stroke_at(0, [5.0, 20.5], 1.0), None);
-        assert_eq!(editor.undo(), Some(0));
+        assert_eq!(editor.undo(), Some((0, line(20.0))));
         assert_eq!(editor.document.pages, before);
         (0..3).for_each(|_| assert!(editor.undo().is_some()));
         assert_eq!(editor.undo(), None);

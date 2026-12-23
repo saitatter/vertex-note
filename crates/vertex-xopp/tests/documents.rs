@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use vertex_geometry::{ConstraintKind, EdgeKind, GeometryObject, ObjectId, Vec2};
 use vertex_xopp::*;
@@ -38,6 +39,7 @@ fn elements(document: &Document) -> impl Iterator<Item = &Element> {
         .iter()
         .flat_map(|p| &p.layers)
         .flat_map(|l| &l.elements)
+        .map(|element| &**element)
 }
 
 fn wrap(content: &str) -> String {
@@ -187,7 +189,8 @@ fn text_keeps_special_characters() {
         "<text font=\"Sans\" size=\"12\" x=\"0\" y=\"0\" color=\"red\">x</text>",
     ))
     .document;
-    let Element::Text(element) = &mut document.pages[0].layers[0].elements[0] else {
+    let element = Arc::make_mut(&mut document.pages[0].layers[0].elements[0]);
+    let Element::Text(element) = element else {
         panic!()
     };
     element.text = text.into();
@@ -256,7 +259,7 @@ fn geometry_document() -> Document {
     };
     document.pages[0].layers[0]
         .elements
-        .push(Element::Geometry(geometry));
+        .push(Arc::new(Element::Geometry(geometry)));
     document
 }
 

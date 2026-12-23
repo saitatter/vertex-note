@@ -3,15 +3,15 @@
 
 mod editor;
 mod pen;
+mod tiles;
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use editor::{Draft, Editor};
 use gpui::*;
-use vertex_render::{Bitmap, Renderer};
-use vertex_xopp::{Color, Element, Stroke as Ink, Tool};
+use tiles::{Tiles, View};
+use vertex_xopp::{Background, Color, Element, Stroke as Ink, Tool};
 
 actions!(
     vertex_note,
@@ -39,23 +39,19 @@ const HIGHLIGHTER_WIDTH: f64 = 8.5;
 const ERASER_RADIUS: f64 = 4.0;
 const COLORS: [u32; 5] = [0x000000, 0x3333cc, 0xff0000, 0x008000, 0xff8000];
 
-/// A page that was drawn before. New strokes are added on top instead of drawing everything again.
-struct CachedPage {
-    scale: f32,
-    bitmap: Bitmap,
-    image: Arc<RenderImage>,
-}
-
 struct Shell {
     focus: FocusHandle,
     editor: Editor,
-    renderer: Renderer,
-    cache: HashMap<usize, CachedPage>,
+    tiles: Tiles,
+    /// Passes finished drawings on to `tiles`.
+    _drawings: Task<()>,
     draft: Option<Draft>,
     erasing: bool,
     tool: Tool,
     color: Color,
     zoom: f32,
+    /// Physical pixels per logical one.
+    factor: f32,
     scroll: Point<Pixels>,
     /// Where the pages were drawn last, in window coordinates.
     canvas: Bounds<Pixels>,
@@ -64,31 +60,21 @@ struct Shell {
     pen: Option<pen::Pen>,
 }
 
-fn to_image(bitmap: &Bitmap) -> Option<Arc<RenderImage>> {
-    let mut pixels = bitmap.data().to_vec();
-    // Pages are opaque, so there is no alpha to undo.
-    pixels
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .for_each(|pixel| pixel.swap(0, 2));
-    let pixels = image::RgbaImage::from_raw(bitmap.width(), bitmap.height(), pixels)?;
-    Some(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
-}
-
 impl Shell {
     fn new(file: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = Editor::new();
+        let (tiles, drawings) = Self::start_drawing(&editor, window, cx);
         let mut shell = Self {
             focus: cx.focus_handle(),
-            renderer: Renderer::new(&editor.document),
+            tiles,
+            _drawings: drawings,
             editor,
-            cache: HashMap::new(),
             draft: None,
             erasing: false,
             tool: Tool::Pen,
             color: Color::hex(COLORS[0]),
             zoom: 1.0,
+            factor: window.scale_factor(),
             scroll: Point::default(),
             canvas: Bounds::default(),
             status: "".into(),
@@ -130,16 +116,38 @@ impl Shell {
         shell
     }
 
+    fn start_drawing(
+        editor: &Editor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Tiles, Task<()>) {
+        let (tiles, results) = Tiles::new(&editor.document);
+        let task = cx.spawn_in(window, async move |this, cx| {
+            while let Ok(drawn) = results.recv().await {
+                let insert = |shell: &mut Self, cx: &mut Context<Self>| {
+                    shell.tiles.insert(drawn);
+                    cx.notify();
+                };
+                if this.update(cx, insert).is_err() {
+                    break;
+                }
+            }
+        });
+        (tiles, task)
+    }
+
     // Files
 
     fn load(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         match Editor::open(path) {
             Ok((editor, warnings)) => {
-                self.renderer = Renderer::new(&editor.document);
+                for image in self.tiles.take_all() {
+                    cx.drop_image(image, Some(window));
+                }
+                (self.tiles, self._drawings) = Self::start_drawing(&editor, window, cx);
                 self.editor = editor;
                 self.draft = None;
                 self.scroll = Point::default();
-                self.forget_pages(window, cx, |_| true);
                 self.status = "".into();
                 if !warnings.is_empty() {
                     let message = "Some of this document could not be read";
@@ -242,7 +250,8 @@ impl Shell {
         self.zoom * NATURAL_SIZE
     }
 
-    /// Position of every page relative to the top left corner of the canvas.
+    /// Position of every page relative to the top left corner of the canvas. Starts at physical pixels, as the
+    /// drawings of the pages would get blurry otherwise.
     fn layout(&self) -> Vec<Bounds<Pixels>> {
         let scale = self.page_scale();
         let mut top = PAGE_GAP;
@@ -250,7 +259,11 @@ impl Shell {
         let place = pages.iter().map(|page| {
             let (width, height) = (page.width as f32 * scale, page.height as f32 * scale);
             let left = (self.canvas.size.width.as_f32() - width) / 2.0;
-            let origin = point(px(left) + self.scroll.x, px(top) + self.scroll.y);
+            let snap = |position: f32| px((position * self.factor).round() / self.factor);
+            let origin = point(
+                snap(left + self.scroll.x.as_f32()),
+                snap(top + self.scroll.y.as_f32()),
+            );
             top += height + PAGE_GAP;
             Bounds {
                 origin,
@@ -294,18 +307,7 @@ impl Shell {
         Some([map(position.x, origin.x), map(position.y, origin.y)])
     }
 
-    fn forget_pages(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        which: impl Fn(usize) -> bool,
-    ) {
-        for (_, page) in self.cache.extract_if(|page, _| which(*page)) {
-            cx.drop_image(page.image, Some(window));
-        }
-    }
-
-    /// Draws the visible pages, and frees the others.
+    /// Requests drawings of the visible pages, and collects those that are ready.
     fn prepare(
         &mut self,
         canvas: Bounds<Pixels>,
@@ -313,51 +315,48 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Vec<PaintedPage> {
         self.canvas = canvas;
+        self.factor = window.scale_factor();
         self.clamp_scroll();
-        let factor = window.scale_factor();
+        let factor = self.factor;
         #[cfg(windows)]
         if let Some(pen) = &self.pen {
             let edges = [canvas.left(), canvas.top(), canvas.right(), canvas.bottom()];
             pen.set_area(edges.map(|edge| edge.as_f32() * factor));
         }
+        let layout = self.layout();
+        let pixels = |length: Pixels| length.as_f32() * factor;
+        let views: Vec<_> = layout
+            .iter()
+            .map(|bounds| View {
+                left: -pixels(bounds.origin.x),
+                top: -pixels(bounds.origin.y),
+                width: pixels(canvas.size.width),
+                height: pixels(canvas.size.height),
+            })
+            .collect();
         let scale = self.page_scale() * factor;
+        self.tiles.prepare(&self.editor.document, scale, &views);
+        for image in self.tiles.take_unused() {
+            cx.drop_image(image, Some(window));
+        }
+
         let view = Bounds {
             origin: Point::default(),
             size: canvas.size,
         };
-        let visible: Vec<_> = self
-            .layout()
-            .into_iter()
-            .enumerate()
-            .filter(|(_, b)| b.intersects(&view))
-            .collect();
-        self.forget_pages(window, cx, |page| {
-            visible.iter().all(|(index, _)| *index != page)
-        });
-        let mut painted = vec![];
-        for (index, bounds) in visible {
-            if self
-                .cache
-                .get(&index)
-                .is_none_or(|page| page.scale != scale)
-            {
-                self.forget_pages(window, cx, |page| page == index);
-                let bitmap = self.renderer.page(&self.editor.document, index, scale);
-                if let Some((bitmap, image)) =
-                    bitmap.and_then(|b| to_image(&b).map(|image| (b, image)))
-                {
-                    self.cache.insert(
-                        index,
-                        CachedPage {
-                            scale,
-                            bitmap,
-                            image,
-                        },
-                    );
-                }
-            }
+        let visible = layout.into_iter().enumerate();
+        let visible = visible.filter(|(_, bounds)| bounds.intersects(&view));
+        let painted = visible.map(|(index, bounds)| {
             let origin = canvas.origin + bounds.origin;
-            let image = self.cache.get(&index).map(|page| page.image.clone());
+            let images = self.tiles.images(index).into_iter().map(|painted| {
+                let area = painted.area;
+                let length = |pixels: u32| px(pixels as f32 / painted.scale * self.page_scale());
+                let bounds = Bounds {
+                    origin: origin + point(length(area.left), length(area.top)),
+                    size: size(length(area.width), length(area.height)),
+                };
+                (bounds, painted.image)
+            });
             let draft = self.draft.as_ref().filter(|draft| draft.page == index);
             let ink = draft.map(|draft| {
                 (
@@ -365,13 +364,18 @@ impl Shell {
                     ink_color(&draft.stroke),
                 )
             });
-            painted.push(PaintedPage {
+            let paper = match self.editor.document.pages[index].background {
+                Background::Solid { color, .. } => color,
+                _ => Color::WHITE,
+            };
+            PaintedPage {
                 bounds: Bounds { origin, ..bounds },
-                image,
+                paper: opaque(paper),
+                images: images.collect(),
                 ink,
-            });
-        }
-        painted
+            }
+        });
+        painted.collect()
     }
 
     // Tools
@@ -381,13 +385,12 @@ impl Shell {
         position: Point<Pixels>,
         pressure: Option<f64>,
         eraser: bool,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.finish(window, cx);
+        self.finish(cx);
         self.erasing = eraser || self.tool == Tool::Eraser;
         if self.erasing {
-            return self.erase(position, window, cx);
+            return self.erase(position, cx);
         }
         if let Some((page, point)) = self.locate(position) {
             let width = if self.tool == Tool::Highlighter {
@@ -402,15 +405,9 @@ impl Shell {
         }
     }
 
-    fn extend(
-        &mut self,
-        position: Point<Pixels>,
-        pressure: Option<f64>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn extend(&mut self, position: Point<Pixels>, pressure: Option<f64>, cx: &mut Context<Self>) {
         if self.erasing {
-            return self.erase(position, window, cx);
+            return self.erase(position, cx);
         }
         let Some(page) = self.draft.as_ref().map(|draft| draft.page) else {
             return;
@@ -421,29 +418,26 @@ impl Shell {
         }
     }
 
-    fn finish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn finish(&mut self, cx: &mut Context<Self>) {
         self.erasing = false;
         let Some(draft) = self.draft.take() else {
             return;
         };
         let (page, stroke) = draft.finish();
-        if let Some(cached) = self.cache.get_mut(&page) {
-            vertex_render::draw_stroke(&mut cached.bitmap, &stroke, cached.scale);
-            if let Some(image) = to_image(&cached.bitmap) {
-                cx.drop_image(std::mem::replace(&mut cached.image, image), Some(window));
-            }
-        }
-        self.editor.add(page, Element::Stroke(stroke));
+        let element = Arc::new(Element::Stroke(stroke));
+        self.tiles.added(page, element.clone());
+        self.editor.add(page, element);
         cx.notify();
     }
 
-    fn erase(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn erase(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some((page, point)) = self.locate(position) else {
             return;
         };
         while let Some(stroke) = self.editor.stroke_at(page, point, ERASER_RADIUS) {
-            self.editor.remove(stroke);
-            self.forget_pages(window, cx, |cached| cached == page);
+            let removed = self.editor.remove(stroke);
+            self.tiles
+                .changed(page, vertex_render::bounds(&removed).ok());
             cx.notify();
         }
     }
@@ -456,29 +450,30 @@ impl Shell {
             px(sample.position[1] / factor),
         );
         match sample.phase {
-            pen::Phase::Down => self.begin(position, sample.pressure, sample.eraser, window, cx),
-            pen::Phase::Move => self.extend(position, sample.pressure, window, cx),
-            pen::Phase::Up => self.finish(window, cx),
+            pen::Phase::Down => self.begin(position, sample.pressure, sample.eraser, cx),
+            pen::Phase::Move => self.extend(position, sample.pressure, cx),
+            pen::Phase::Up => self.finish(cx),
         }
     }
 
-    fn step_history(&mut self, page: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(page) = page {
-            self.forget_pages(window, cx, |cached| cached == page);
+    fn step_history(&mut self, change: Option<(usize, Arc<Element>)>, cx: &mut Context<Self>) {
+        if let Some((page, element)) = change {
+            self.tiles
+                .changed(page, vertex_render::bounds(&element).ok());
             cx.notify();
         }
     }
 
-    fn undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
-        self.finish(window, cx);
-        let page = self.editor.undo();
-        self.step_history(page, window, cx);
+    fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
+        self.finish(cx);
+        let change = self.editor.undo();
+        self.step_history(change, cx);
     }
 
-    fn redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
-        self.finish(window, cx);
-        let page = self.editor.redo();
-        self.step_history(page, window, cx);
+    fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
+        self.finish(cx);
+        let change = self.editor.redo();
+        self.step_history(change, cx);
     }
 
     /// Zooms while keeping the point under `anchor` (relative to the canvas) in place.
@@ -600,23 +595,31 @@ impl Shell {
 
 struct PaintedPage {
     bounds: Bounds<Pixels>,
-    image: Option<Arc<RenderImage>>,
+    /// Shown where nothing is drawn yet.
+    paper: Rgba,
+    images: Vec<(Bounds<Pixels>, Arc<RenderImage>)>,
     ink: Option<(Vec<gpui::Path>, Rgba)>,
 }
 
-fn ink_color(stroke: &Ink) -> Rgba {
+fn opaque(Color { r, g, b }: Color) -> Rgba {
     let channel = |value: u8| f32::from(value) / 255.0;
-    let Color { r, g, b, .. } = stroke.color;
+    Rgba {
+        r: channel(r),
+        g: channel(g),
+        b: channel(b),
+        a: 1.0,
+    }
+}
+
+fn ink_color(stroke: &Ink) -> Rgba {
     let a = if stroke.tool == Tool::Highlighter {
         0.47
     } else {
         1.0
     };
     Rgba {
-        r: channel(r),
-        g: channel(g),
-        b: channel(b),
         a,
+        ..opaque(stroke.color)
     }
 }
 
@@ -652,16 +655,9 @@ fn draft_paths(stroke: &Ink, origin: Point<Pixels>, scale: f32) -> Vec<gpui::Pat
 fn paint(pages: Vec<PaintedPage>, canvas: Bounds<Pixels>, window: &mut Window) {
     window.with_content_mask(Some(ContentMask { bounds: canvas }), |window| {
         for page in pages {
-            window.paint_quad(fill(page.bounds, white()));
-            if let Some(image) = page.image {
-                let _ = window.paint_image(
-                    page.bounds,
-                    page.bounds,
-                    Corners::default(),
-                    image,
-                    0,
-                    false,
-                );
+            window.paint_quad(fill(page.bounds, page.paper));
+            for (bounds, image) in page.images {
+                let _ = window.paint_image(bounds, bounds, Corners::default(), image, 0, false);
             }
             if let Some((paths, color)) = page.ink {
                 paths
@@ -711,22 +707,22 @@ impl Render for Shell {
                     .on_scroll(cx.listener(Self::wheel))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|shell, event: &MouseDownEvent, window, cx| {
-                            shell.begin(event.position, None, false, window, cx);
+                        cx.listener(|shell, event: &MouseDownEvent, _, cx| {
+                            shell.begin(event.position, None, false, cx);
                         }),
                     )
-                    .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, window, cx| {
+                    .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, _, cx| {
                         if event.pressed_button == Some(MouseButton::Left) {
-                            shell.extend(event.position, None, window, cx);
+                            shell.extend(event.position, None, cx);
                         }
                     }))
                     .on_mouse_up(
                         MouseButton::Left,
-                        cx.listener(|shell, _, window, cx| shell.finish(window, cx)),
+                        cx.listener(|shell, _, _, cx| shell.finish(cx)),
                     )
                     .on_mouse_up_out(
                         MouseButton::Left,
-                        cx.listener(|shell, _, window, cx| shell.finish(window, cx)),
+                        cx.listener(|shell, _, _, cx| shell.finish(cx)),
                     ),
             )
             .child(

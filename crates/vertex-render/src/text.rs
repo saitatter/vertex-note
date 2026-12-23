@@ -3,7 +3,9 @@ use cosmic_text::{
     Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight,
 };
 use tiny_skia::{Pixmap, PremultipliedColorU8};
-use vertex_xopp::Text;
+use vertex_xopp::{Rect, Text};
+
+use crate::View;
 
 const LINE_HEIGHT: f32 = 1.2;
 
@@ -39,11 +41,7 @@ impl TextRenderer {
         }
     }
 
-    pub fn draw(&mut self, target: &mut Pixmap, text: &Text, scale: f32) {
-        let size = text.size as f32 * scale;
-        if !(0.5..=4096.0).contains(&size) {
-            return;
-        }
+    fn layout(&mut self, text: &Text, size: f32) -> Buffer {
         let (name, weight, style) = parse_font(&text.font);
         let family = match name.to_ascii_lowercase().as_str() {
             "sans" | "sans-serif" => Family::SansSerif,
@@ -55,10 +53,39 @@ impl TextRenderer {
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * LINE_HEIGHT));
         buffer.set_size(None, None);
         buffer.set_text(&text.text, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut self.fonts, false);
+        buffer
+    }
 
+    /// Generous, as glyphs may extend beyond their line.
+    pub fn bounds(&mut self, text: &Text) -> Rect {
+        let size = (text.size as f32).clamp(0.5, 4096.0);
+        let buffer = self.layout(text, size);
+        let runs = buffer.layout_runs();
+        let (width, height) = runs.fold((0f32, 0f32), |(width, height), run| {
+            (
+                width.max(run.line_w),
+                height.max(run.line_top + run.line_height),
+            )
+        });
+        let margin = f64::from(size);
+        Rect {
+            left: text.x - margin,
+            top: text.y - margin,
+            right: text.x + f64::from(width) * 1.05 + margin,
+            bottom: text.y + f64::from(height) + margin,
+        }
+    }
+
+    pub fn draw(&mut self, target: &mut Pixmap, text: &Text, view: View) {
+        let size = text.size as f32 * view.scale;
+        if !(0.5..=4096.0).contains(&size) {
+            return;
+        }
+        let mut buffer = self.layout(text, size);
         let (left, top) = (
-            (text.x as f32 * scale) as i32,
-            (text.y as f32 * scale) as i32,
+            (text.x as f32 * view.scale) as i32 - view.left as i32,
+            (text.y as f32 * view.scale) as i32 - view.top as i32,
         );
         let (width, height) = (target.width() as i32, target.height() as i32);
         let color = Color::rgb(text.color.r, text.color.g, text.color.b);
