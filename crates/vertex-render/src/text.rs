@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use cosmic_text::{
-    Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight,
+    Attrs, Buffer, CacheKey, CacheKeyFlags, Color, Family, FontSystem, Metrics, Shaping, Style,
+    SwashCache, Weight,
 };
 use tiny_skia::{Pixmap, PremultipliedColorU8};
 use vertex_xopp::{Rect, Text};
@@ -99,27 +100,37 @@ impl TextRenderer {
         if !(0.5..=4096.0).contains(&size) {
             return;
         }
-        let mut buffer = self.layout(text, size);
-        let (left, top) = (
-            (text.x as f32 * view.scale) as i32 - view.left as i32,
-            (text.y as f32 * view.scale) as i32 - view.top as i32,
-        );
+        let buffer = self.layout(text, size);
+        let origin = [text.x as f32 * view.scale, text.y as f32 * view.scale];
         let (width, height) = (target.width() as i32, target.height() as i32);
         let color = Color::rgb(text.color.r, text.color.g, text.color.b);
         let pixels = target.pixels_mut();
-        buffer.draw(
-            &mut self.fonts,
-            &mut self.glyphs,
-            color,
-            |x, y, w, h, color| {
-                for y in (top + y).max(0)..(top + y + h as i32).min(height) {
-                    for x in (left + x).max(0)..(left + x + w as i32).min(width) {
+        for line in buffer.layout_runs() {
+            for glyph in line.glyphs {
+                // Exact to a quarter of a pixel, and the same in every part of a page.
+                let x = origin[0] + glyph.x + glyph.x_offset * glyph.font_size;
+                let y = origin[1] + line.line_y + glyph.y - glyph.y_offset * glyph.font_size;
+                // Fractions of pixels are counted upwards, like everything in fonts.
+                let (key, x, up) = CacheKey::new(
+                    glyph.font_id,
+                    glyph.glyph_id,
+                    glyph.font_size,
+                    (x, -y),
+                    glyph.font_weight,
+                    // Letters keep their shape when zooming.
+                    glyph.cache_key_flags | CacheKeyFlags::DISABLE_HINTING,
+                );
+                let (left, top) = (x - view.left as i32, -up - view.top as i32);
+                let put = |x: i32, y: i32, color: Color| {
+                    let (x, y) = (left + x, top + y);
+                    if (0..width).contains(&x) && (0..height).contains(&y) {
                         let pixel = &mut pixels[(y * width + x) as usize];
                         *pixel = blend(*pixel, color);
                     }
-                }
-            },
-        );
+                };
+                self.glyphs.with_pixels(&mut self.fonts, key, color, put);
+            }
+        }
     }
 }
 
@@ -142,6 +153,43 @@ fn blend(below: PremultipliedColorU8, above: Color) -> PremultipliedColorU8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Center of the ink of a text at a position.
+    fn center(x: f64, y: f64) -> [f64; 2] {
+        let text = Text {
+            text: "o".into(),
+            font: "Sans".into(),
+            size: 20.0,
+            x,
+            y,
+            color: vertex_xopp::Color::BLACK,
+            audio: None,
+        };
+        let mut target = Pixmap::new(60, 60).unwrap();
+        let view = View {
+            left: 0,
+            top: 0,
+            scale: 1.0,
+        };
+        TextRenderer::new().draw(&mut target, &text, view);
+        let mut sums = [0.0; 3];
+        for (index, pixel) in target.pixels().iter().enumerate() {
+            let ink = f64::from(pixel.alpha());
+            sums[0] += ink * (index % 60) as f64;
+            sums[1] += ink * (index / 60) as f64;
+            sums[2] += ink;
+        }
+        assert!(sums[2] > 0.0);
+        [sums[0] / sums[2], sums[1] / sums[2]]
+    }
+
+    #[test]
+    fn text_is_placed_between_pixels() {
+        let [x, y] = center(10.0, 10.0);
+        let [moved_x, moved_y] = center(10.75, 10.75);
+        assert!((moved_x - x - 0.75).abs() < 0.15, "{}", moved_x - x);
+        assert!((moved_y - y - 0.75).abs() < 0.15, "{}", moved_y - y);
+    }
 
     #[test]
     fn font_descriptions() {
