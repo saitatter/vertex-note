@@ -342,6 +342,13 @@ QtAppShell::~QtAppShell() {
     if (this->persistentUiStateSavingEnabled) {
         savePersistentUiState();
     }
+
+    // Docks and toolbars are hidden while the window is destroyed. At that point, the members used by our slots are
+    // already gone.
+    this->audioController.disconnect(&this->window);
+    for (auto* child: this->window.findChildren<QObject*>()) {
+        child->disconnect(&this->window);
+    }
 }
 
 auto QtAppShell::commandHost() -> vn::ui::common::ICommandHost* { return this->window.commandHost(); }
