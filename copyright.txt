@@ -24,6 +24,20 @@ License: GPL-2+
 Comment: Source of truth https://github.com/saitatter/vertex-note/graphs/contributors
          For a full and detailed list of contributors refer to the git log.
 
+Files: crates/vertex-app/*
+       crates/vertex-geometry/*
+       crates/vertex-render/*
+Copyright: 2026, VertexNote contributors
+License: AGPL-3+
+Comment: The work as a whole is distributed under these terms, see docs/licensing.md.
+
+Files: crates/vertex-render/src/paper.rs
+       crates/vertex-xopp/*
+Copyright: 2010-2025, Xournal++ contributors (see above)
+           2026, VertexNote contributors
+License: GPL-3+
+Comment: Rust ports of code from Xournal++.
+
 Files: src/core/control/xojfile/LoadHandlerHelper.cpp
        src/core/control/xojfile/LoadHandlerHelper.h
        src/core/gui/widgets/ZoomCallib.cpp
@@ -745,6 +759,20 @@ License: CC-BY-SA-4.0
  public licenses.
  .
  Creative Commons may be contacted at creativecommons.org.
+
+License: AGPL-3+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU Affero General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU Affero General Public License for more details.
+ .
+ You should have received a copy of the GNU Affero General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 License: ISC
 

@@ -22,7 +22,7 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>NSHumanReadableCopyright</key>
-    <string>GPL-2.0 or newer</string>
+    <string>AGPL-3.0 or newer</string>
 
     <key>LSMinimumSystemVersion</key>
     <string>10.15</string>

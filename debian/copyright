@@ -6,6 +6,10 @@ Webpage:
 
 License:
 
+    VertexNote as a whole is distributed under the GNU Affero General Public
+    License, version 3 or later, see `LICENSE'. The parts inherited from
+    Xournal++ are available under the following terms:
+
     This package is free software; you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
     the Free Software Foundation; either version 2 of the License, or

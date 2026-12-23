@@ -45,7 +45,7 @@
     </ul>
   </description>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>GPL-2.0</project_license>
+  <project_license>AGPL-3.0-or-later</project_license>
   <url type="bugtracker">https://github.com/saitatter/vertex-note/issues</url>
   <url type="help">https://github.com/saitatter/vertex-note</url>
   <url type="homepage">https://github.com/saitatter/vertex-note</url>
