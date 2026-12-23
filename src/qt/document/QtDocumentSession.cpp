@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "util/LocaleIndependentNumbers.h"
+#include "util/serdesstream.h"
 
 namespace {
 
@@ -83,7 +84,7 @@ auto QtDocumentSession::openFrom(const std::filesystem::path& path) -> std::opti
 
 auto QtDocumentSession::saveAs(const std::filesystem::path& path, const QtSessionState& sessionState)
         -> bool {
-    std::ofstream stream(path, std::ios::trunc);
+    auto stream = serdes_stream<std::ofstream>(path, std::ios::trunc);
     if (!stream.is_open()) {
         return false;
     }

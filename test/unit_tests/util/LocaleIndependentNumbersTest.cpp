@@ -55,6 +55,12 @@ TEST(LocaleIndependentNumbers, readsPointAsDecimalSeparator) {
     EXPECT_DOUBLE_EQ(page.getPageWidth(), 595.28);
     EXPECT_DOUBLE_EQ(page.getPageHeight(), 841.89);
 
+    EXPECT_NE(page.toString().find("size=595.280000x841.890000\n"), std::string::npos) << page.toString();
+
+    PageTemplateSettings writtenByOldVersion;
+    ASSERT_TRUE(writtenByOldVersion.parse("xoj/template\nsize=595,280000x841,890000\n"));
+    EXPECT_DOUBLE_EQ(writtenByOldVersion.getPageHeight(), 841.89);
+
     ASSERT_TRUE(page.parse("xoj/template\nsize=invalid\n"));
     EXPECT_DOUBLE_EQ(page.getPageWidth(), 595.28);
 }
