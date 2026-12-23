@@ -183,6 +183,8 @@ auto main(int argc, char* argv[]) -> int {
     QtAppShell shell;
     if (smokeTest) {
         shell.setPersistentUiStateSavingEnabled(false);
+        // Otherwise, a window that closes by mistake ends the test successfully.
+        QApplication::setQuitOnLastWindowClosed(false);
     }
     FileOpenFilter fileOpenFilter(shell);
     app.installEventFilter(&fileOpenFilter);
