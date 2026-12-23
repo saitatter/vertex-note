@@ -708,7 +708,7 @@ void QtDocumentController::newBlankDocument() {
     this->overwritablePath.reset();
     this->documentLoadWarnings.clear();
     clearPdfRasterCache();
-    clearGeometryHistory();
+    clearHistory();
     clearInteractiveGeometryState();
     this->activePdfTextSelection.reset();
     rebuildPageSnapshots();
@@ -732,7 +732,7 @@ auto QtDocumentController::loadFrom(const std::filesystem::path& path, std::stri
         }
         this->documentLoadWarnings = std::move(warnings);
         clearPdfRasterCache();
-        clearGeometryHistory();
+        clearHistory();
         clearInteractiveGeometryState();
         this->activePdfTextSelection.reset();
         rebuildPageSnapshots();
@@ -763,7 +763,6 @@ auto QtDocumentController::loadPdfAsDocument(const std::filesystem::path& path, 
         this->documentLoadWarnings.clear();
         clearPdfRasterCache();
         clearHistory();
-        clearGeometryHistory();
         clearInteractiveGeometryState();
         this->activePdfTextSelection.reset();
         rebuildPageSnapshots();
@@ -2823,6 +2822,7 @@ auto QtDocumentController::undoGeometryEdit() -> bool {
     const bool changed = applyGeometryHistoryEntry(entry, false);
     if (changed) {
         this->geometryRedoHistory.push_back(std::move(entry));
+        this->editedSinceSave = true;
     } else {
         this->geometryUndoHistory.push_back(std::move(entry));
     }
@@ -2842,6 +2842,7 @@ auto QtDocumentController::redoGeometryEdit() -> bool {
     const bool changed = applyGeometryHistoryEntry(entry, true);
     if (changed) {
         this->geometryUndoHistory.push_back(std::move(entry));
+        this->editedSinceSave = true;
     } else {
         this->geometryRedoHistory.push_back(std::move(entry));
     }
@@ -2944,11 +2945,6 @@ void QtDocumentController::prunePdfRasterCache() {
 void QtDocumentController::clearPdfRasterCache() {
     this->pdfRasterCache.clear();
     this->pdfRasterUseCounter = 0U;
-}
-
-void QtDocumentController::clearGeometryHistory() {
-    this->geometryUndoHistory.clear();
-    this->geometryRedoHistory.clear();
 }
 
 void QtDocumentController::pushGeometryHistory(QtGeometryHistoryEntry entry) {
@@ -3372,6 +3368,7 @@ auto QtDocumentController::saveDocument(const std::filesystem::path& path, std::
     this->document->unlock();
     this->loadedPath = path;
     this->overwritablePath = path;
+    this->editedSinceSave = false;
     return true;
 }
 

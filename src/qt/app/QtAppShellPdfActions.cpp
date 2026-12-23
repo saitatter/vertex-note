@@ -14,6 +14,9 @@
 #include <QStatusBar>
 #include <QString>
 void QtAppShell::annotatePdf() {
+    if (!confirmDiscardingChanges()) {
+        return;
+    }
     const QString filePath = QFileDialog::getOpenFileName(&this->window, QStringLiteral("Annotate PDF"),
                                                           dialogInitialDirectory(this->currentSettings.lastPdfPath),
                                                           QStringLiteral("PDF Files (*.pdf)"));

@@ -6,10 +6,7 @@
 
 #include "QtMainWindow.h"
 
-#include "config-paths.h"
-
-#include <algorithm>
-
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QIcon>
 #include <QMenuBar>
@@ -19,6 +16,10 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QToolBar>
+#include <algorithm>
+#include <utility>
+
+#include "config-paths.h"
 
 QtMainWindow::QtMainWindow(): commandRegistry(this) {
     setObjectName("vertexNoteQtMainWindow");
@@ -382,4 +383,14 @@ void QtMainWindow::cascadeFloatingToolBars() {
         floatingToolBar->move(base + offset);
         ++visibleIndex;
     }
+}
+
+void QtMainWindow::setCloseGuard(std::function<bool()> guard) { this->closeGuard = std::move(guard); }
+
+void QtMainWindow::closeEvent(QCloseEvent* event) {
+    if (this->closeGuard && !this->closeGuard()) {
+        event->ignore();
+        return;
+    }
+    QMainWindow::closeEvent(event);
 }

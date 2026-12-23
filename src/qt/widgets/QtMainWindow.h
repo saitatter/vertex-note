@@ -8,6 +8,7 @@
 
 #include <QLabel>
 #include <QMainWindow>
+#include <functional>
 #include <vector>
 
 #include "QtCanvas.h"
@@ -17,6 +18,7 @@
 #include "QtPageSidebar.h"
 #include "QtToolPalette.h"
 
+class QCloseEvent;
 class QToolBar;
 class QComboBox;
 class QSlider;
@@ -49,14 +51,20 @@ public:
     [[nodiscard]] auto zoomStatusLabel() -> QLabel*;
     [[nodiscard]] auto geometryStatusLabel() -> QLabel*;
     void cascadeFloatingToolBars();
+    /// @param guard returns false to keep the window open
+    void setCloseGuard(std::function<bool()> guard);
     void setGtkParitySidebarMode(bool enabled);
     void setSidebarPreferences(int width, bool onRight, int numberingStyle, int scrollbarHideType, bool scrollbarOnLeft,
                                bool disableScrollbarFadeout);
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
 
 private:
     [[nodiscard]] auto preferredSidebarArea() const -> Qt::DockWidgetArea;
 
 private:
+    std::function<bool()> closeGuard;
     QtCanvas* canvasWidget = nullptr;
     QToolBar* documentToolBar = nullptr;
     QToolBar* toolsToolBarWidget = nullptr;

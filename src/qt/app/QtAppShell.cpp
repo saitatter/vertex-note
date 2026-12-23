@@ -330,6 +330,8 @@ QtAppShell::QtAppShell():
     this->window.footerToolBar()->setVisible(this->persistedShowToolbar);
     applyAuxiliaryToolBarVisibility(this->persistedShowToolbar);
     sidebar->refresh();
+    // Setting up the first document is not a change by the user.
+    this->session.markDirty(false);
     updateWindowTitle();
     updateEditCommandStates();
     configureAutosave();

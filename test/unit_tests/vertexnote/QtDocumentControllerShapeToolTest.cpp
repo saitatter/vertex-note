@@ -1594,6 +1594,32 @@ TEST(VertexNoteQtDocumentControllerShapeTools, resizesPageWithUndoRedo) {
     EXPECT_DOUBLE_EQ(595.0, redone.height);
 }
 
+TEST(QtDocumentControllerSaveTest, tracksUnsavedEditsPerDocument) {
+    QtDocumentController controller;
+    EXPECT_FALSE(controller.hasUnsavedEdits());
+    ASSERT_TRUE(controller.resizePage(0U, 842.0, 595.0));
+    EXPECT_TRUE(controller.hasUnsavedEdits());
+
+    std::string error;
+    const auto path = std::filesystem::temp_directory_path() / "vertexnote-unsaved-edits-test.xopp";
+    ASSERT_TRUE(controller.saveDocument(path, &error)) << error;
+    EXPECT_FALSE(controller.hasUnsavedEdits());
+    ASSERT_TRUE(controller.undo());
+    EXPECT_TRUE(controller.hasUnsavedEdits());
+
+    // The history of a document must not be applied to the next one.
+    ASSERT_TRUE(controller.loadFrom(path, &error)) << error;
+    EXPECT_FALSE(controller.hasUnsavedEdits());
+    EXPECT_FALSE(controller.canUndo());
+    EXPECT_FALSE(controller.canRedo());
+
+    ASSERT_TRUE(controller.resizePage(0U, 100.0, 100.0));
+    controller.newBlankDocument();
+    EXPECT_FALSE(controller.hasUnsavedEdits());
+    EXPECT_FALSE(controller.canUndo());
+    std::filesystem::remove(path);
+}
+
 TEST(QtDocumentControllerSaveTest, neverOffersToOverwriteAnOpenedPdf) {
     QtDocumentController controller;
     std::string error;

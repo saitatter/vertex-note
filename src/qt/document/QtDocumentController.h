@@ -606,6 +606,8 @@ public:
     auto appendNewPdfPages() -> int;
 
     // Document save
+    /// Covers all edits that can be undone
+    [[nodiscard]] auto hasUnsavedEdits() const -> bool;
     auto saveDocument(const std::filesystem::path& path, std::string* errorMessage = nullptr) -> bool;
 
     // Image insertion
@@ -643,7 +645,6 @@ private:
             -> vn::util::RasterImageData;
     void prunePdfRasterCache();
     void clearPdfRasterCache();
-    void clearGeometryHistory();
     void pushGeometryHistory(QtGeometryHistoryEntry entry);
     [[nodiscard]] auto applyGeometryHistoryEntry(QtGeometryHistoryEntry& entry, bool useAfterState) -> bool;
     [[nodiscard]] auto selectedGeometryTransformVertexIds(const vn::geom::GeometryObject& object) const
@@ -657,6 +658,7 @@ private:
                                                  std::string historyText) -> const Element*;
     [[nodiscard]] static auto gridSnapProviderFor(PageTypeFormat format, double gridSize, double gridTolerance)
             -> std::shared_ptr<const vn::snap::ISnapProvider>;
+    /// Must be called whenever the document is replaced, as entries refer to its pages and elements.
     void clearHistory();
     void pushHistory(QtHistoryEntry entry);
     [[nodiscard]] auto applyHistoryUndo(QtHistoryEntry& entry) -> bool;
@@ -705,4 +707,5 @@ private:
     std::optional<QtVerticalSpaceState> verticalSpaceState;
     std::deque<QtHistoryEntry> undoHistory;
     std::deque<QtHistoryEntry> redoHistory;
+    bool editedSinceSave = false;
 };

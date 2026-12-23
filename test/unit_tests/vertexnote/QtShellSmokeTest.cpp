@@ -39,7 +39,9 @@ TEST(VertexNoteQtShellSmoke, launchesOffscreenAndRuns3DWorkspaceCommands) {
     const QByteArray standardError = process.readAllStandardError();
     EXPECT_EQ(process.exitStatus(), QProcess::NormalExit)
             << standardOutput.toStdString() << standardError.toStdString();
-    EXPECT_TRUE(standardOutput.contains(QFileInfo(document).fileName().toUtf8())) << standardOutput.toStdString();
+    // macOS passes file names in decomposed form.
+    const QString output = QString::fromUtf8(standardOutput).normalized(QString::NormalizationForm_C);
+    EXPECT_TRUE(output.contains(QFileInfo(document).fileName())) << standardOutput.toStdString();
     EXPECT_EQ(process.exitCode(), 0) << standardOutput.toStdString() << standardError.toStdString();
 #endif
 }
