@@ -251,9 +251,13 @@ impl Editor {
         self.undo.last().map_or(0, |step| step.state)
     }
 
-    /// For documents that exist nowhere else, such as recovered ones.
-    pub fn mark_unsaved(&mut self) {
-        self.saved = None;
+    /// Opens a backup, which counts as an unsaved document.
+    pub fn recover(path: &Path) -> Result<Self, vertex_xopp::LoadError> {
+        let mut document = vertex_xopp::load(path)?.document;
+        document.rebase(&directory_of(Some(path)), Path::new(""));
+        let mut editor = Self::with(document, None);
+        editor.saved = None;
+        Ok(editor)
     }
 
     pub fn revision(&self) -> u64 {

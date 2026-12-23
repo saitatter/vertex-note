@@ -36,7 +36,12 @@ impl std::error::Error for SaveError {}
 pub fn save(document: &Document, path: &Path) -> Result<(), SaveError> {
     let (xml, attachments) = serialize(document, Some(path));
     for (name, data) in attachments {
-        replace(&attachment_path(path, &name), data)?;
+        let path = attachment_path(path, &name);
+        // Large ones would slow down frequent backups.
+        if std::fs::read(&path).is_ok_and(|current| current == data) {
+            continue;
+        }
+        replace(&path, data)?;
     }
     let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
     let compressed = gzip.write_all(xml.as_bytes()).and_then(|()| gzip.finish());
