@@ -339,9 +339,7 @@ QtAppShell::QtAppShell():
 }
 
 QtAppShell::~QtAppShell() {
-    if (this->persistentUiStateSavingEnabled) {
-        savePersistentUiState();
-    }
+    savePersistentUiState();
 
     // Docks and toolbars are hidden while the window is destroyed. At that point, the members used by our slots are
     // already gone.

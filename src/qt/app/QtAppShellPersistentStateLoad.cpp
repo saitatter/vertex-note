@@ -4,8 +4,10 @@
  * Qt app shell persisted UI state loading.
  */
 
-#include "QtAppShell.h"
-
+#include <QByteArray>
+#include <QSettings>
+#include <QString>
+#include <QStringList>
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -13,13 +15,11 @@
 #include <string_view>
 #include <vector>
 
-#include <QByteArray>
-#include <QSettings>
-#include <QString>
-#include <QStringList>
-
-#include "QtToolbarProfileStore.h"
 #include "util/PathUtil.h"
+
+#include "QtAppSettings.h"
+#include "QtAppShell.h"
+#include "QtToolbarProfileStore.h"
 
 namespace {
 
@@ -63,7 +63,7 @@ void applyQtPreferredLocale(const std::string& preferredLocale) {
 
 }  // namespace
 void QtAppShell::loadPersistentUiState() {
-    QSettings settings(QStringLiteral("VertexNote"), QStringLiteral("VertexNoteQtShell"));
+    QtAppSettings settings;
     const int savedLayoutVersion = settings.value(QStringLiteral("general/uiLayoutVersion"), 0).toInt();
 
     this->currentSettings.defaultPenWidth =
