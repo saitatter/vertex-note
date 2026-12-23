@@ -4,36 +4,11 @@
 #include <utility>
 
 #include <Outline.h>
-#include <UTF.h>
 
+#include "pdf/popplerapi/PopplerCompat.h"
 #include "pdf/popplerapi/PopplerPdfAction.h"
 
 class PdfAction;
-
-namespace {
-
-auto outlineTitleToUtf8(const std::vector<Unicode>& title) -> std::string {
-    std::string utf16;
-    utf16.reserve(title.size() * 2U);
-    for (const auto codepoint: title) {
-        if (codepoint <= 0xffffU) {
-            utf16.push_back(static_cast<char>((codepoint >> 8U) & 0xffU));
-            utf16.push_back(static_cast<char>(codepoint & 0xffU));
-        } else if (codepoint <= 0x10ffffU) {
-            const auto value = codepoint - 0x10000U;
-            const auto high = static_cast<unsigned int>(0xd800U + ((value >> 10U) & 0x3ffU));
-            const auto low = static_cast<unsigned int>(0xdc00U + (value & 0x3ffU));
-            utf16.push_back(static_cast<char>((high >> 8U) & 0xffU));
-            utf16.push_back(static_cast<char>(high & 0xffU));
-            utf16.push_back(static_cast<char>((low >> 8U) & 0xffU));
-            utf16.push_back(static_cast<char>(low & 0xffU));
-        }
-    }
-    prependUnicodeByteOrderMark(utf16);
-    return TextStringToUtf8(utf16);
-}
-
-}  // namespace
 
 PopplerPdfPageBookmarkIterator::PopplerPdfPageBookmarkIterator(const std::vector<OutlineItem*>* items,
                                                                  std::shared_ptr<PDFDoc> document):
@@ -81,5 +56,5 @@ auto PopplerPdfPageBookmarkIterator::getAction() -> PdfAction* {
         return nullptr;
     }
 
-    return new PopplerPdfAction(item->getAction(), document, outlineTitleToUtf8(item->getTitle()));
+    return new PopplerPdfAction(item->getAction(), document, vn::poppler_compat::outlineTitle(*item));
 }

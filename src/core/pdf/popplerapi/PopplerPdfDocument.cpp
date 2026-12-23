@@ -2,7 +2,6 @@
 
 #include <limits>
 #include <memory>    // for make_shared, unique_ptr
-#include <optional>
 #include <utility>
 
 #include <Object.h>
@@ -14,6 +13,7 @@
 
 #include "util/StringUtils.h"
 
+#include "PopplerCompat.h"
 #include "PopplerPdfPage.h"                  // for PopplerPdfPage
 #include "PopplerPdfPageBookmarkIterator.h"  // for PopplerPdfPageBookmark...
 #include "filesystem.h"                       // for path
@@ -40,17 +40,10 @@ auto makeDocumentFromData(const std::shared_ptr<std::string>& data, const std::s
                                                                std::string{}, password));
 }
 
-auto makePassword(const std::string& password) -> std::optional<GooString> {
-    if (password.empty()) {
-        return std::nullopt;
-    }
-    return GooString(password);
-}
-
 auto makeLinkDocumentFromFile(const fs::path& file, const std::string& password) -> std::shared_ptr<PDFDoc> {
     const auto fileName = file.generic_u8string();
-    auto doc = std::make_shared<PDFDoc>(std::make_unique<GooString>(std::string{char_cast(fileName)}),
-                                        std::optional<GooString>{}, makePassword(password));
+    auto doc =
+            vn::poppler_compat::openDocument(std::make_unique<GooString>(std::string{char_cast(fileName)}), password);
     return doc->isOk() ? doc : nullptr;
 }
 
@@ -59,8 +52,9 @@ auto makeLinkDocumentFromData(const std::shared_ptr<std::string>& data, const st
     if (!data) {
         return nullptr;
     }
-    auto stream = std::make_unique<MemStream>(data->data(), 0, static_cast<Goffset>(data->size()), Object::null());
-    auto doc = std::make_shared<PDFDoc>(std::move(stream), std::optional<GooString>{}, makePassword(password));
+    std::unique_ptr<BaseStream> stream = std::make_unique<MemStream>(
+            data->data(), 0, static_cast<Goffset>(data->size()), vn::poppler_compat::nullObject());
+    auto doc = vn::poppler_compat::openDocument(std::move(stream), password);
     return doc->isOk() ? doc : nullptr;
 }
 
