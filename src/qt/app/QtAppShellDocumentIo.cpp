@@ -162,6 +162,18 @@ auto QtAppShell::openPath(const std::filesystem::path& path, bool fromRecentDocu
     syncFooterWidgets();
     this->window.statusBar()->showMessage(QString::fromStdString("Opened document " + path.filename().string()), 4000);
     updateWindowTitle();
+    if (const auto& warnings = this->documentController.loadWarnings(); !warnings.empty()) {
+        std::string details = "Some content could not be read. Saving will ask for a new file name so that the "
+                              "original stays untouched.\n";
+        constexpr std::size_t MAX_SHOWN_WARNINGS = 10U;
+        for (std::size_t i = 0; i < std::min(warnings.size(), MAX_SHOWN_WARNINGS); ++i) {
+            details += "\n- " + warnings[i];
+        }
+        if (warnings.size() > MAX_SHOWN_WARNINGS) {
+            details += "\n- ... and " + std::to_string(warnings.size() - MAX_SHOWN_WARNINGS) + " more";
+        }
+        this->dialogs.showError("Document Opened With Problems", details);
+    }
     return true;
 }
 
@@ -209,8 +221,8 @@ void QtAppShell::saveDocument() {
         return;
     }
 
-    // If there's an existing source path, save there; otherwise prompt
-    auto existingPath = this->documentController.sourcePath();
+    // Only overwrite files that are safe to overwrite; otherwise prompt
+    auto existingPath = this->documentController.savePath();
     std::filesystem::path savePath;
     if (existingPath) {
         savePath = *existingPath;
@@ -222,7 +234,10 @@ void QtAppShell::saveDocument() {
             return;
         }
         rememberDialogPath(this->currentSettings.lastSavePath, filePath);
-        savePath = filePath.toStdString();
+        savePath = std::filesystem::path(filePath.toStdWString());
+        if (savePath.extension() != ".xopp") {
+            savePath += ".xopp";
+        }
     }
 
     std::string errorMsg;

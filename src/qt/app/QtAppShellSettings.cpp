@@ -325,7 +325,7 @@ void QtAppShell::autosaveNow() {
     if (!this->currentSettings.autosaveEnabled || !this->session.isDirty() || !this->documentController.hasDocument()) {
         return;
     }
-    const auto source = this->documentController.sourcePath();
+    const auto source = this->documentController.savePath();
     if (!source || !isAutosavableDocumentPath(*source)) {
         return;
     }

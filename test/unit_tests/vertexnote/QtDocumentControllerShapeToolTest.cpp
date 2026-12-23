@@ -1,6 +1,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
@@ -1590,4 +1591,46 @@ TEST(VertexNoteQtDocumentControllerShapeTools, resizesPageWithUndoRedo) {
     const auto& redone = controller.snapshotPages().front();
     EXPECT_DOUBLE_EQ(842.0, redone.width);
     EXPECT_DOUBLE_EQ(595.0, redone.height);
+}
+
+TEST(QtDocumentControllerSaveTest, neverOffersToOverwriteAnOpenedPdf) {
+    QtDocumentController controller;
+    std::string error;
+    ASSERT_TRUE(controller.loadFrom(testFile(u8"packaged_xopp/pdfBackground/old.xopp.bg.pdf"), &error)) << error;
+    EXPECT_TRUE(controller.sourcePath().has_value());
+    EXPECT_FALSE(controller.savePath().has_value());
+}
+
+TEST(QtDocumentControllerSaveTest, offersToOverwriteOnlyIntactModernDocuments) {
+    QtDocumentController controller;
+    EXPECT_FALSE(controller.savePath().has_value());
+    ASSERT_TRUE(controller.loadFrom(testFile(u8"load/strokes.xopp")));
+    EXPECT_TRUE(controller.savePath().has_value());
+
+    // Written by the original Xournal, which could not read our output anymore
+    const auto legacyPath = std::filesystem::temp_directory_path() / "vertexnote-legacy-test.xoj";
+    std::ofstream(legacyPath) << R"(<xournal version="0.4.8"><page width="10" height="10"><layer/></page></xournal>)";
+    ASSERT_TRUE(controller.loadFrom(legacyPath));
+    EXPECT_FALSE(controller.savePath().has_value());
+    std::filesystem::remove(legacyPath);
+}
+
+TEST(QtDocumentControllerSaveTest, saveAsWritesAttachedPdfNextToTheTarget) {
+    const auto directory = std::filesystem::temp_directory_path() / "vertexnote-save-as-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const auto target = directory / "copy.xopp";
+
+    QtDocumentController controller;
+    std::string error;
+    ASSERT_TRUE(controller.loadPdfAsDocument(testFile(u8"packaged_xopp/pdfBackground/old.xopp.bg.pdf"), true, &error))
+            << error;
+    ASSERT_TRUE(controller.saveDocument(target, &error)) << error;
+    EXPECT_TRUE(std::filesystem::exists(directory / "copy.xopp.bg.pdf"));
+    EXPECT_FALSE(std::filesystem::exists(directory / "copy.xopp.tmp~"));
+    ASSERT_TRUE(controller.savePath().has_value());
+
+    QtDocumentController reloaded;
+    ASSERT_TRUE(reloaded.loadFrom(target, &error)) << error;
+    EXPECT_TRUE(reloaded.hasPdfBackgroundDocument());
 }

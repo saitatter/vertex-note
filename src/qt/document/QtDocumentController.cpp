@@ -705,6 +705,8 @@ void QtDocumentController::newBlankDocument() {
     this->document->addPage(std::make_shared<NotePage>(595.0, 842.0));
     this->document->unlock();
     this->loadedPath.reset();
+    this->overwritablePath.reset();
+    this->documentLoadWarnings.clear();
     clearPdfRasterCache();
     clearGeometryHistory();
     clearInteractiveGeometryState();
@@ -718,10 +720,17 @@ auto QtDocumentController::loadFrom(const std::filesystem::path& path, std::stri
             return loadPdfAsDocument(path, false, errorMessage);
         }
 
-        LoadHandler loader;
+        std::vector<std::string> warnings;
+        LoadHandler loader(&warnings);
         auto loaded = loader.loadDocument(path);
         this->document = std::move(loaded);
         this->loadedPath = path;
+        // The loader leaves the document path empty if overwriting the file would lose data.
+        this->overwritablePath.reset();
+        if (!this->document->getFilepath().empty()) {
+            this->overwritablePath = path;
+        }
+        this->documentLoadWarnings = std::move(warnings);
         clearPdfRasterCache();
         clearGeometryHistory();
         clearInteractiveGeometryState();
@@ -749,6 +758,9 @@ auto QtDocumentController::loadPdfAsDocument(const std::filesystem::path& path, 
         loaded->setFilepath(path);
         this->document = std::move(loaded);
         this->loadedPath = path;
+        // Never save the annotations over the PDF itself.
+        this->overwritablePath.reset();
+        this->documentLoadWarnings.clear();
         clearPdfRasterCache();
         clearHistory();
         clearGeometryHistory();
@@ -857,6 +869,14 @@ void QtDocumentController::setPdfCacheOptions(int pageCacheSize, int preloadPage
 
 auto QtDocumentController::sourcePath() const -> const std::optional<std::filesystem::path>& {
     return this->loadedPath;
+}
+
+auto QtDocumentController::savePath() const -> const std::optional<std::filesystem::path>& {
+    return this->overwritablePath;
+}
+
+auto QtDocumentController::loadWarnings() const -> const std::vector<std::string>& {
+    return this->documentLoadWarnings;
 }
 
 auto QtDocumentController::titleText() const -> std::string {
@@ -3347,7 +3367,11 @@ auto QtDocumentController::saveDocument(const std::filesystem::path& path, std::
         }
         return false;
     }
+    this->document->lock();
+    this->document->setFilepath(path);
+    this->document->unlock();
     this->loadedPath = path;
+    this->overwritablePath = path;
     return true;
 }
 
