@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.4.0-alpha.0"
+edition = "2024"
+rust-version = "1.95"
+repository = "https://github.com/saitatter/vertex-note"
+publish = false
+
+[workspace.dependencies]
+vertex-geometry = { path = "crates/vertex-geometry" }
+vertex-xopp = { path = "crates/vertex-xopp" }
+vertex-render = { path = "crates/vertex-render" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Parsing and rasterizing are unusably slow without optimizations.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
