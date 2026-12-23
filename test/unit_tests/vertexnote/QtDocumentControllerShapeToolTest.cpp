@@ -10,13 +10,14 @@
 #include <config-test.h>
 #include <gtest/gtest.h>
 
-#include "QtDocumentController.h"
-#include "QtToolState.h"
 #include "vertexnote/geometry/GeometryElement.h"
 #include "vertexnote/geometry/GeometryIdGenerator.h"
 #include "vertexnote/geometry/GeometryProjection.h"
 #include "vertexnote/geometry/SurfaceMesh.h"
 #include "view/render/Renderers.h"
+
+#include "QtDocumentController.h"
+#include "QtToolState.h"
 
 namespace {
 
