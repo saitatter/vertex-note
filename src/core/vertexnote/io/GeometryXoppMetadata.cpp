@@ -259,7 +259,9 @@ auto serializeGeometryStrokeMetadata(const geom::GeometryObject& object) -> Geom
     return metadata;
 }
 
-auto parseGeometryStrokeMetadata(const GeometryStrokeMetadata& metadata, std::string* error)
+namespace {
+
+auto parseObjectGraph(const GeometryStrokeMetadata& metadata, std::string* error)
         -> std::optional<geom::GeometryObject> {
     if (metadata.format != GeometryFormatV1) {
         setError(error, "Unsupported VertexNote geometry metadata format");
@@ -358,6 +360,19 @@ auto parseGeometryStrokeMetadata(const GeometryStrokeMetadata& metadata, std::st
     }
 
     return object;
+}
+
+}  // namespace
+
+auto parseGeometryStrokeMetadata(const GeometryStrokeMetadata& metadata, std::string* error)
+        -> std::optional<geom::GeometryObject> {
+    try {
+        return parseObjectGraph(metadata, error);
+    } catch (const std::invalid_argument& e) {
+        // Duplicate ids or dangling references: callers fall back to the plain stroke.
+        setError(error, std::string{"Inconsistent VertexNote geometry metadata: "} + e.what());
+        return std::nullopt;
+    }
 }
 
 }  // namespace vn::io

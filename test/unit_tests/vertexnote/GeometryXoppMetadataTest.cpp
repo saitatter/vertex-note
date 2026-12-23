@@ -151,3 +151,23 @@ TEST(VertexNoteGeometryXoppMetadata, savesAndLoadsGeometryElementThroughXoppStro
     EXPECT_DOUBLE_EQ(loadedGeometry->geometry().vertex(20)->position.y, 7.0);
     EXPECT_EQ(loadedGeometry->geometry().face(40)->fill, 112);
 }
+
+TEST(VertexNoteGeometryXoppMetadata, rejectsInconsistentGraphWithoutThrowing) {
+    const auto expectRejected = [](const std::string& vertices, const std::string& edges,
+                                   const std::string& constraints) {
+        vn::io::GeometryStrokeMetadata metadata;
+        metadata.format = vn::io::GeometryFormatV1;
+        metadata.objectId = "42";
+        metadata.vertices = vertices;
+        metadata.edges = edges;
+        metadata.constraints = constraints;
+        std::string error;
+        std::optional<GeometryObject> restored;
+        EXPECT_NO_THROW(restored = vn::io::parseGeometryStrokeMetadata(metadata, &error));
+        EXPECT_FALSE(restored.has_value());
+        EXPECT_FALSE(error.empty());
+    };
+    expectRejected("1,0,0,1;1,5,5,1", "", "");
+    expectRejected("1,0,0,1", "1,line,1,99,", "");
+    expectRejected("1,0,0,1", "", "1,horizontal,1|7,,0");
+}
