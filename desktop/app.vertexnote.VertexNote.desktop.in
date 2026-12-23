@@ -6,7 +6,7 @@ GenericName=Note-taking application
 Comment=Take CAD-inspired technical notes
 Keywords=tablet;Wacom;pen input;PDF Annotation;markup;journal;handwriting;diary;notes;
 
-Exec=vertex-note-wrapper %f
+Exec=vertex-note-qt-shell %f
 SingleMainWindow=false
 StartupWMClass=app.vertexnote.VertexNote
 Terminal=false

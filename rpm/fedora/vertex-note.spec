@@ -85,8 +85,6 @@ sed -i -e 's/vertexnote-wrapper/vertex-note/' desktop/app.vertexnote.VertexNote.
 %install
 %cmake_install
 
-# We do not use the wrapper
-rm -f %{buildroot}%{_bindir}/%{name}-wrapper
 %find_lang %{name}
 
 # Remove unnecssary scripts
@@ -101,7 +99,7 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/app.vertexnote
 %license LICENSE LICENSES/*
 %doc README.md AUTHORS
 %{_bindir}/%{name}-thumbnailer
-%{_bindir}/%{name}
+%{_bindir}/%{name}-qt-shell
 %{_datadir}/applications/app.vertexnote.VertexNote.desktop
 %{_datadir}/icons/hicolor/scalable/apps/app.vertexnote.VertexNote.svg
 %{_datadir}/icons/hicolor/scalable/mimetypes/*

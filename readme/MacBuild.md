@@ -54,7 +54,7 @@ On MacOS Intel:
 ```
 or using the wrapper (in the development version):
 ```sh
-/usr/local/bin/vertex-note-wrapper
+/usr/local/bin/vertex-note-qt-shell
 ```
 
 On MacOS ARM:
@@ -64,7 +64,7 @@ On MacOS ARM:
 ```
 or using the wrapper:
 ```sh
-/opt/homebrew/bin/vertex-note-wrapper
+/opt/homebrew/bin/vertex-note-qt-shell
 ```
 
 

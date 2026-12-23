@@ -93,6 +93,8 @@ void QtAppShell::rebuildRecentDocumentsMenu() {
     });
 }
 
+auto QtAppShell::openDocument(const std::filesystem::path& path) -> bool { return openPath(path, false); }
+
 auto QtAppShell::openPath(const std::filesystem::path& path, bool fromRecentDocuments) -> bool {
     if (!std::filesystem::exists(path)) {
         if (fromRecentDocuments) {

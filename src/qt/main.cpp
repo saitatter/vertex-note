@@ -4,21 +4,27 @@
  * Qt shell bootstrap entry point.
  */
 
-#include <array>
-#include <memory>
-#include <string_view>
-
 #include <QApplication>
 #include <QCoreApplication>
 #include <QIcon>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <array>
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <string_view>
+
+#include "control/CrashHandler.h"
 
 #include "QtAppShell.h"
+#include "QtMainWindow.h"
 #include "config-paths.h"
-#include "control/CrashHandler.h"
+#include "config.h"
 
 namespace {
 
@@ -57,9 +63,36 @@ namespace {
     return true;
 }
 
+void printHelp() {
+    std::cout << "Usage: vertex-note-qt-shell [OPTION] [FILE]\n"
+                 "Take handwritten notes, annotate PDFs and draw precise geometry.\n\n"
+                 "  FILE       document or PDF to open\n"
+                 "  --help     show this help and exit\n"
+                 "  --version  show the version and exit\n";
+}
+
+/// Must not be taken from argv, which cannot represent all paths on Windows.
+[[nodiscard]] auto documentArgument() -> std::optional<std::filesystem::path> {
+    for (const QString& argument: QCoreApplication::arguments().mid(1)) {
+        if (!argument.startsWith(QLatin1Char('-'))) {
+            return std::filesystem::path(argument.toStdU16String());
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 auto main(int argc, char* argv[]) -> int {
+    if (hasArgument(argc, argv, "--help")) {
+        printHelp();
+        return 0;
+    }
+    if (hasArgument(argc, argv, "--version")) {
+        std::cout << PROJECT_STRING << std::endl;
+        return 0;
+    }
+
     installCrashHandlers();
 
     const bool smokeTest = hasArgument(argc, argv, "--smoke-test");
@@ -80,6 +113,7 @@ auto main(int argc, char* argv[]) -> int {
         if (!smokeSettingsDir->isValid()) {
             return 2;
         }
+        QStandardPaths::setTestModeEnabled(true);
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, smokeSettingsDir->path());
     }
@@ -89,9 +123,15 @@ auto main(int argc, char* argv[]) -> int {
         shell.setPersistentUiStateSavingEnabled(false);
     }
     shell.showMainWindow();
+    if (const auto path = documentArgument()) {
+        // Errors are shown in a dialog, which needs a running event loop.
+        QTimer::singleShot(0, &app, [&shell, path = *path]() { shell.openDocument(path); });
+    }
 
     if (smokeTest) {
         QTimer::singleShot(0, &app, [&shell]() {
+            const auto* window = static_cast<const QtMainWindow*>(shell.nativeMainWindowHandle());
+            std::cout << "Window title: " << window->windowTitle().toStdString() << std::endl;
             const bool ok = run3DWorkspaceSmoke(shell);
             QTimer::singleShot(250, QCoreApplication::instance(), [ok]() {
                 QCoreApplication::exit(ok ? 0 : 3);

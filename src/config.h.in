@@ -27,7 +27,6 @@ constexpr auto PROJECT_APP_ID = "@VERTEX_NOTE_APP_ID@";
  * Installed executable names.
  */
 constexpr auto PROJECT_BINARY_NAME = "@VERTEX_NOTE_BINARY_NAME@";
-constexpr auto PROJECT_WRAPPER_BINARY_NAME = "@VERTEX_NOTE_WRAPPER_BINARY_NAME@";
 constexpr auto PROJECT_RESOURCE_DIR = "@VERTEX_NOTE_RESOURCE_DIR@";
 
 /**

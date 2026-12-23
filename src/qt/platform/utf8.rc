@@ -1,0 +1,3 @@
+// Narrow strings hold UTF-8 everywhere in VertexNote. Without this manifest, Windows interprets them in the legacy code
+// page, and paths with other characters fail to convert.
+1 24 "utf8.manifest"

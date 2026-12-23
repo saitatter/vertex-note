@@ -262,10 +262,10 @@ Section "VertexNote" SecVertexNote
 	WriteRegStr SHCTX "Software\VertexNote" "" '"$INSTDIR"'
 
 	; Set program information
-	WriteRegStr SHCTX "Software\Classes\Applications\vertex-note.exe" "" '"$INSTDIR\bin\vertex-note-wrapper.exe"'
+	WriteRegStr SHCTX "Software\Classes\Applications\vertex-note.exe" "" '"$INSTDIR\bin\vertex-note-qt-shell.exe"'
 	WriteRegStr SHCTX "Software\Classes\Applications\vertex-note.exe" "FriendlyAppName" "VertexNote"
-	WriteRegExpandStr SHCTX "Software\Classes\Applications\vertex-note.exe" "DefaultIcon" '"$INSTDIR\bin\vertex-note-wrapper.exe",0'
-	WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\vertex-note.exe" "" '"$INSTDIR\bin\vertex-note-wrapper.exe"'
+	WriteRegExpandStr SHCTX "Software\Classes\Applications\vertex-note.exe" "DefaultIcon" '"$INSTDIR\bin\vertex-note-qt-shell.exe",0'
+	WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\vertex-note.exe" "" '"$INSTDIR\bin\vertex-note-qt-shell.exe"'
 
 	; Add file type information
 	!insertmacro RegisterExt ".xopp" "VertexNote.File"
@@ -273,7 +273,7 @@ Section "VertexNote" SecVertexNote
 	!insertmacro RegisterExt ".xoj" "VertexNote.LegacyXoj"
 	!insertmacro RegisterExt ".pdf" "VertexNote.AnnotatePdf"
 	push $R0
-	StrCpy $R0 "$INSTDIR\bin\vertex-note-wrapper.exe"
+	StrCpy $R0 "$INSTDIR\bin\vertex-note-qt-shell.exe"
 	!insertmacro AddProgId "VertexNote.File" "$R0" "VertexNote file"
 	!insertmacro AddProgId "VertexNote.Template" "$R0" "VertexNote template file"
 	!insertmacro AddProgId "VertexNote.LegacyXoj" "$R0" "VertexNote legacy note"
@@ -283,7 +283,7 @@ Section "VertexNote" SecVertexNote
 	; Create uninstaller
 	WriteUninstaller "$INSTDIR\Uninstall.exe"
 	; Add uninstall entry. See https://docs.microsoft.com/en-us/windows/win32/msi/uninstall-registry-key
-	WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\VertexNote" "DisplayIcon" '"$INSTDIR\bin\vertex-note-wrapper.exe"'
+	WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\VertexNote" "DisplayIcon" '"$INSTDIR\bin\vertex-note-qt-shell.exe"'
 	WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\VertexNote" "DisplayName" "VertexNote"
 	WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\VertexNote" "DisplayVersion" "${VERTEX_NOTE_VERSION}"
 	WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\VertexNote" "Publisher" "The VertexNote Team"
@@ -296,7 +296,7 @@ Section "VertexNote" SecVertexNote
 	!insertmacro MUI_STARTMENU_WRITE_BEGIN Application
 		;Create shortcuts
 		CreateDirectory "$SMPROGRAMS\$StartMenuFolder"
-		CreateShortcut "$SMPROGRAMS\$StartMenuFolder\VertexNote.lnk" '"$INSTDIR\bin\vertex-note-wrapper.exe"'
+		CreateShortcut "$SMPROGRAMS\$StartMenuFolder\VertexNote.lnk" '"$INSTDIR\bin\vertex-note-qt-shell.exe"'
 		CreateShortcut "$SMPROGRAMS\$StartMenuFolder\Uninstall.lnk" '"$INSTDIR\Uninstall.exe"'
 		
 		!insertmacro RefreshShellIconCreate "$SMPROGRAMS\$StartMenuFolder\VertexNote.lnk"

@@ -59,6 +59,8 @@ public:
 
     void setPersistentUiStateSavingEnabled(bool enabled);
     void showMainWindow() override;
+    /// Shows an error if the document cannot be opened.
+    auto openDocument(const std::filesystem::path& path) -> bool;
     void requestQuit() override;
     void setMainWindowTitle(std::string_view title) override;
 

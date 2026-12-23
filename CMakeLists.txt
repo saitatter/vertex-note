@@ -43,7 +43,6 @@ set(PROJECT_CONTACT "saitatter@users.noreply.github.com")
 set(PROJECT_ISSUES_URL "https://github.com/saitatter/vertex-note/issues")
 set(VERTEX_NOTE_APP_ID "app.vertexnote.VertexNote")
 set(VERTEX_NOTE_BINARY_NAME "vertex-note")
-set(VERTEX_NOTE_WRAPPER_BINARY_NAME "vertex-note-wrapper")
 set(VERTEX_NOTE_RESOURCE_DIR "vertex-note")
 
 ## CMAKE_Variables
