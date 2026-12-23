@@ -25,7 +25,22 @@ pub fn solve(object: &mut GeometryObject, max_iterations: usize) -> SolveResult 
         let mut moved = false;
         for constraint in &constraints {
             for (vertex, target) in targets(object, constraint).unwrap_or_default() {
-                moved |= move_vertex(object, vertex, target);
+                let held = object
+                    .vertex(vertex)
+                    .is_some_and(|v| v.flags.contains(VertexFlags::LOCKED));
+                if !held {
+                    moved |= move_vertex(object, vertex, target);
+                    continue;
+                }
+                // Let the others come closer instead.
+                let Some(position) = object.position(vertex) else {
+                    continue;
+                };
+                for other in anchors(object, constraint, vertex) {
+                    if let Some(p) = object.position(other) {
+                        moved |= move_vertex(object, other, p + position - target);
+                    }
+                }
             }
         }
         if !moved {
@@ -44,6 +59,52 @@ pub fn solve(object: &mut GeometryObject, max_iterations: usize) -> SolveResult 
     }
 }
 
+/// Moves the other vertices to where they have to be. If that is impossible, the pinned ones move as well.
+/// Returns whether all constraints hold; the object remains unchanged otherwise.
+pub fn solve_pinned(
+    object: &mut GeometryObject,
+    pinned: &[VertexId],
+    max_iterations: usize,
+) -> bool {
+    let mut attempt = object.clone();
+    let mut unlocked = vec![];
+    for vertex in &mut attempt.vertices {
+        if pinned.contains(&vertex.id) && !vertex.flags.contains(VertexFlags::LOCKED) {
+            vertex.flags.0 |= VertexFlags::LOCKED.0;
+            unlocked.push(vertex.id);
+        }
+    }
+    solve(&mut attempt, max_iterations);
+    for vertex in &mut attempt.vertices {
+        if unlocked.contains(&vertex.id) {
+            vertex.flags.0 &= !VertexFlags::LOCKED.0;
+        }
+    }
+    let holds = |object: &GeometryObject| object.constraints.iter().all(|c| satisfied(object, c));
+    if !holds(&attempt) {
+        attempt = object.clone();
+        solve(&mut attempt, max_iterations);
+        if !holds(&attempt) {
+            return false;
+        }
+    }
+    *object = attempt;
+    true
+}
+
+/// Constraints that cannot be evaluated, as their edges have no length for example, count as satisfied.
+pub fn satisfied(object: &GeometryObject, constraint: &Constraint) -> bool {
+    const TOLERANCE: f64 = 1e-6;
+    targets(object, constraint).is_none_or(|targets| {
+        let mut targets = targets.into_iter();
+        targets.all(|(id, target)| {
+            object
+                .position(id)
+                .is_some_and(|position| position.distance(target) <= TOLERANCE)
+        })
+    })
+}
+
 fn move_vertex(object: &mut GeometryObject, id: VertexId, target: Vec2) -> bool {
     let Some(vertex) = object.vertex(id) else {
         return false;
@@ -55,6 +116,27 @@ fn move_vertex(object: &mut GeometryObject, id: VertexId, target: Vec2) -> bool 
         return false;
     }
     object.set_position(id, target)
+}
+
+/// The vertices that the target of `vertex` depends on.
+fn anchors(object: &GeometryObject, constraint: &Constraint, vertex: VertexId) -> Vec<VertexId> {
+    let edge = |i: usize| object.edge(*constraint.edges.get(i)?);
+    let start = |i: usize| edge(i).map(|e| e.start).into_iter().collect();
+    match constraint.kind {
+        ConstraintKind::Coincident
+        | ConstraintKind::Horizontal
+        | ConstraintKind::Vertical
+        | ConstraintKind::FixedLength => constraint.vertices[..1].to_vec(),
+        ConstraintKind::Parallel | ConstraintKind::Perpendicular | ConstraintKind::EqualLength => {
+            start(1)
+        }
+        ConstraintKind::FixedAngle => start(0),
+        ConstraintKind::Radius => edge(0).map_or(vec![], |e| e.controls.clone()),
+        ConstraintKind::OnEdge => {
+            let ends = edge(0).map_or(vec![], |e| [&[e.start, e.end], &e.controls[..]].concat());
+            ends.into_iter().filter(|id| *id != vertex).collect()
+        }
+    }
 }
 
 /// Vertices that have to move, and where to, for a single constraint to hold.
@@ -75,6 +157,11 @@ fn targets(object: &GeometryObject, constraint: &Constraint) -> Option<Vec<(Vert
         )])
     };
     let length = |e: &Edge| ends(e).map(|(a, b)| a.distance(b));
+    // Edges have no preferred direction, so they do not have to turn around.
+    let closest = |e: &Edge, d: Vec2| match direction(e) {
+        Some(current) if current.dot(d) < 0.0 => d * -1.0,
+        _ => d,
+    };
 
     match constraint.kind {
         ConstraintKind::Coincident => {
@@ -100,10 +187,14 @@ fn targets(object: &GeometryObject, constraint: &Constraint) -> Option<Vec<(Vert
             let direction = (p - anchor).normalized().unwrap_or(Vec2::new(1.0, 0.0));
             Some(vec![(id, anchor + direction * constraint.value)])
         }
-        ConstraintKind::Parallel => aim(edge(1)?, direction(edge(0)?)?, length(edge(1)?)?),
+        ConstraintKind::Parallel => {
+            let d = direction(edge(0)?)?;
+            aim(edge(1)?, closest(edge(1)?, d), length(edge(1)?)?)
+        }
         ConstraintKind::Perpendicular => {
             let d = direction(edge(0)?)?;
-            aim(edge(1)?, Vec2::new(-d.y, d.x), length(edge(1)?)?)
+            let d = closest(edge(1)?, Vec2::new(-d.y, d.x));
+            aim(edge(1)?, d, length(edge(1)?)?)
         }
         ConstraintKind::EqualLength => {
             let (reference, target) = (edge(0)?, edge(1)?);
@@ -290,5 +381,30 @@ mod tests {
         o.add_constraint(ConstraintKind::FixedLength, v.clone(), vec![], 4.0)
             .unwrap();
         assert!(!solve(&mut o, 16).converged);
+    }
+
+    #[test]
+    fn dragged_vertices_stay_where_they_are_put() {
+        let mut o = GeometryObject::new(ObjectId(1));
+        let v = [0.0, 5.0].map(|x| o.add_vertex(Vec2::new(x, 0.0))).to_vec();
+        o.add_constraint(ConstraintKind::Horizontal, v.clone(), vec![], 0.0)
+            .unwrap();
+        o.set_position(v[1], Vec2::new(5.0, 3.0));
+        assert!(solve_pinned(&mut o, &v[1..], 32));
+        assert_eq!(o.position(v[1]), Some(Vec2::new(5.0, 3.0)));
+        assert_eq!(o.position(v[0]), Some(Vec2::new(0.0, 3.0)));
+        assert_eq!(o.vertex(v[1]).unwrap().flags, VertexFlags::EXPLICIT);
+
+        // Both ends are held, but the constraint still wins.
+        o.set_position(v[1], Vec2::new(5.0, 9.0));
+        assert!(solve_pinned(&mut o, &v, 32));
+        assert!(satisfied(&o, &o.constraints()[0]));
+
+        o.add_constraint(ConstraintKind::FixedLength, v.clone(), vec![], 3.0)
+            .unwrap();
+        o.add_constraint(ConstraintKind::FixedLength, v.clone(), vec![], 4.0)
+            .unwrap();
+        let before = o.clone();
+        assert!(!solve_pinned(&mut o, &[], 32) && o == before);
     }
 }

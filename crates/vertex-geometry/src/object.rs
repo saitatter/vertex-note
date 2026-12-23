@@ -138,10 +138,10 @@ impl std::error::Error for GraphError {}
 #[derive(Clone, Debug, PartialEq)]
 pub struct GeometryObject {
     pub id: ObjectId,
-    vertices: Vec<Vertex>,
-    edges: Vec<Edge>,
-    faces: Vec<Face>,
-    constraints: Vec<Constraint>,
+    pub(crate) vertices: Vec<Vertex>,
+    pub(crate) edges: Vec<Edge>,
+    pub(crate) faces: Vec<Face>,
+    pub(crate) constraints: Vec<Constraint>,
 }
 
 fn next_id(ids: impl Iterator<Item = u64>) -> u64 {
@@ -382,7 +382,7 @@ impl GeometryObject {
         Some(inserted)
     }
 
-    fn drop_dangling(&mut self) {
+    pub(crate) fn drop_dangling(&mut self) {
         let edges: HashSet<_> = self.edges.iter().map(|e| e.id).collect();
         let vertices: HashSet<_> = self.vertices.iter().map(|v| v.id).collect();
         self.constraints.retain(|c| {
@@ -450,7 +450,7 @@ fn flatten_arc(center: Vec2, start: Vec2, end: Vec2, full_circle: bool) -> Vec<V
 }
 
 /// Index of the boundary segment that connects `a` and `b` in either direction.
-fn boundary_index(vertices: &[VertexId], a: VertexId, b: VertexId) -> Option<usize> {
+pub(crate) fn boundary_index(vertices: &[VertexId], a: VertexId, b: VertexId) -> Option<usize> {
     (0..vertices.len()).find(|&i| {
         let pair = (vertices[i], vertices[(i + 1) % vertices.len()]);
         pair == (a, b) || pair == (b, a)
@@ -458,7 +458,7 @@ fn boundary_index(vertices: &[VertexId], a: VertexId, b: VertexId) -> Option<usi
 }
 
 /// Removes repeated neighbours; returns whether an actual polygon is left.
-fn clean_boundary(vertices: &mut Vec<VertexId>) -> bool {
+pub(crate) fn clean_boundary(vertices: &mut Vec<VertexId>) -> bool {
     vertices.dedup();
     if vertices.len() > 1 && vertices.first() == vertices.last() {
         vertices.pop();
