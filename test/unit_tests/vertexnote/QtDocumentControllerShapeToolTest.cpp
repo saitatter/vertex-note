@@ -1512,7 +1512,7 @@ TEST(VertexNoteQtDocumentControllerShapeTools, createsLegacyInstrumentStrokesFor
                                                        {192.0, 102.0}, {205.0, 104.0}, {216.0, 110.0}},
                                                       Colors::red, 1.5, "dash"));
 
-    const auto& page = controller.snapshotPages().front();
+    const auto page = controller.snapshotPages().front();
     EXPECT_EQ(2U, strokeCount(page));
     const auto& compassStroke = lastStroke(page);
     EXPECT_EQ(Colors::red, compassStroke.color);
@@ -1576,20 +1576,20 @@ TEST(VertexNoteQtDocumentControllerShapeTools, resizesPageWithUndoRedo) {
     QtDocumentController controller;
     constexpr std::size_t PageIndex = 0U;
 
-    const auto& before = controller.snapshotPages().front();
+    const auto before = controller.snapshotPages().front();
     EXPECT_TRUE(controller.canResizePage(PageIndex));
     ASSERT_TRUE(controller.resizePage(PageIndex, 842.0, 595.0));
-    const auto& resized = controller.snapshotPages().front();
+    const auto resized = controller.snapshotPages().front();
     EXPECT_DOUBLE_EQ(842.0, resized.width);
     EXPECT_DOUBLE_EQ(595.0, resized.height);
 
     ASSERT_TRUE(controller.undo());
-    const auto& undone = controller.snapshotPages().front();
+    const auto undone = controller.snapshotPages().front();
     EXPECT_DOUBLE_EQ(before.width, undone.width);
     EXPECT_DOUBLE_EQ(before.height, undone.height);
 
     ASSERT_TRUE(controller.redo());
-    const auto& redone = controller.snapshotPages().front();
+    const auto redone = controller.snapshotPages().front();
     EXPECT_DOUBLE_EQ(842.0, redone.width);
     EXPECT_DOUBLE_EQ(595.0, redone.height);
 }
