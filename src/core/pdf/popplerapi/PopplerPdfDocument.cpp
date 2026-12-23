@@ -1,7 +1,7 @@
 #include "PopplerPdfDocument.h"
 
 #include <limits>
-#include <memory>    // for make_shared, unique_ptr
+#include <memory>  // for make_shared, unique_ptr
 #include <utility>
 
 #include <Object.h>
