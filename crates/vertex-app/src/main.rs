@@ -42,14 +42,7 @@ fn main() {
         };
         cx.open_window(options, move |window, cx| {
             Shell::apply_theme(settings.theme, window, cx);
-            let shell = cx.new(|cx| {
-                let mut shell = Shell::new(file, settings, window, cx);
-                if let Some(problem) = problem {
-                    let message = language::tr("The settings cannot be read and were reset");
-                    shell.show_error(format!("{message}\n{problem}"), window, cx);
-                }
-                shell
-            });
+            let shell = cx.new(|cx| Shell::new(file, settings, problem, window, cx));
             cx.new(|cx| Root::new(shell, window, cx))
         })
         .detach_and_log_err(cx);

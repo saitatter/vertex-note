@@ -45,6 +45,7 @@ impl Shell {
     pub fn new(
         file: Option<PathBuf>,
         settings: Settings,
+        problem: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -96,12 +97,19 @@ impl Shell {
             this.update(cx, |shell, cx| shell.may_close(window, cx))
                 .unwrap_or(true)
         });
-        if let Some(file) = file {
-            shell.load(&file, window, cx);
-        }
-        if let Some(abandoned) = abandoned.filter(|abandoned| !abandoned.is_empty()) {
-            shell.offer_recovery(abandoned, window, cx);
-        }
+        // Notifications can only be shown once the window has its content.
+        cx.defer_in(window, move |shell, window, cx| {
+            if let Some(problem) = problem {
+                let message = tr("The settings cannot be read and were reset");
+                shell.show_error(format!("{message}\n{problem}"), window, cx);
+            }
+            if let Some(file) = file {
+                shell.load(&file, window, cx);
+            }
+            if let Some(abandoned) = abandoned.filter(|abandoned| !abandoned.is_empty()) {
+                shell.offer_recovery(abandoned, window, cx);
+            }
+        });
         shell
     }
 
