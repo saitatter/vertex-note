@@ -265,6 +265,9 @@ impl<'a> Export<'a> {
     }
 
     fn draw_background(&mut self, surface: &mut Surface, page: &Page) {
+        if !page.background_visible {
+            return;
+        }
         match &page.background {
             Background::Solid { color, style, .. } => {
                 let mut area = PathBuilder::new();

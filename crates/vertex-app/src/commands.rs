@@ -9,6 +9,7 @@ use vertex_edit::{Arrange, EraserMode, Side, Tool};
 use vertex_geometry::ConstraintKind;
 
 use crate::reading::Mark;
+use crate::settings::Theme;
 use crate::shell::Shell;
 
 type Run = fn(&mut Shell, &mut Window, &mut Context<Shell>);
@@ -67,11 +68,11 @@ pub static COMMANDS: &[Command] = commands![
     "page.up", "Move page up", None, "", |s, _, cx| s.move_page(-1, cx);
     "page.down", "Move page down", None, "", |s, _, cx| s.move_page(1, cx);
     "page.format", "Page format and background", None, "", |s, w, cx| s.show_page_format(w, cx);
-    "page.next", "Next page", Some(Icon::ArrowRight), "pagedown", |s, _, cx| s.turn_page(1, cx);
-    "page.previous", "Previous page", Some(Icon::ArrowLeft), "pageup", |s, _, cx| s.turn_page(-1, cx);
+    "page.next", "Next page", Some(Icon::ChevronRight), "pagedown", |s, _, cx| s.turn_page(1, cx);
+    "page.previous", "Previous page", Some(Icon::ChevronLeft), "pageup", |s, _, cx| s.turn_page(-1, cx);
     "page.next-annotated", "Next page with content", None, "", |s, _, cx| s.show_next_annotated(cx);
-    "page.first", "First page", Some(Icon::ArrowLeftToLine), "mod-home", |s, _, cx| s.show_page(0, cx);
-    "page.last", "Last page", Some(Icon::ArrowRightToLine), "mod-end", |s, _, cx| s.show_page(usize::MAX, cx);
+    "page.first", "First page", Some(Icon::ChevronFirst), "mod-home", |s, _, cx| s.show_page(0, cx);
+    "page.last", "Last page", Some(Icon::ChevronLast), "mod-end", |s, _, cx| s.show_page(usize::MAX, cx);
     "page.go-to", "Go to page", None, "mod-g", |s, w, cx| s.ask_for_page(w, cx);
 
     "layer.add", "Add layer", Some(Icon::Layers), "", |s, _, cx| s.add_layer(cx);
@@ -90,6 +91,9 @@ pub static COMMANDS: &[Command] = commands![
     "view.columns", "Two pages side by side", None, "", |s, _, cx| s.toggle_columns(cx);
     "view.sidebar", "Sidebar", Some(Icon::PanelLeft), "f9", |s, _, cx| s.toggle_sidebar(cx);
     "view.layers", "Show layers", Some(Icon::Layers), "", |s, _, cx| s.show_layers(cx);
+    "theme.system", "Theme of the system", None, "", |s, w, cx| s.use_theme(Theme::System, w, cx);
+    "theme.light", "Light theme", Some(Icon::Sun), "", |s, w, cx| s.use_theme(Theme::Light, w, cx);
+    "theme.dark", "Dark theme", Some(Icon::Moon), "", |s, w, cx| s.use_theme(Theme::Dark, w, cx);
     "view.full-screen", "Full screen", None, "f11", |_, w, _| w.toggle_fullscreen();
 
     "tool.hand", "Hand", Some(Icon::Hand), "h", |s, _, cx| s.use_tool(Tool::Hand, cx);
@@ -97,6 +101,7 @@ pub static COMMANDS: &[Command] = commands![
     "tool.highlighter", "Highlighter", Some(Icon::Highlighter), "m", |s, _, cx| s.use_tool(Tool::Highlighter, cx);
     "tool.eraser", "Eraser", Some(Icon::Eraser), "e", |s, _, cx| s.use_tool(Tool::Eraser, cx);
     "tool.laser", "Laser pointer", Some(Icon::Sparkles), "", |s, _, cx| s.use_tool(Tool::Laser, cx);
+    "text.font", "Choose font", None, "", |s, w, cx| s.choose_font(w, cx);
     "tool.text", "Text", Some(Icon::Type), "t", |s, _, cx| s.use_tool(Tool::Text, cx);
     "tool.pdf-text", "Select text of the PDF", Some(Icon::ScanText), "", |s, _, cx| s.use_tool(Tool::PdfText, cx);
     "tool.select-rectangle", "Select rectangle", Some(Icon::SquareDashedMousePointer), "s", |s, _, cx| s.use_tool(Tool::SelectRectangle, cx);
@@ -132,6 +137,7 @@ pub static COMMANDS: &[Command] = commands![
     "snap.angle", "Snap to angles", None, "", |s, _, cx| s.toggle(|o| &mut o.snap_angle, cx);
     "select.all-layers", "Select on all layers", None, "", |s, _, cx| s.toggle(|o| &mut o.all_layers, cx);
     "pen.pressure", "Pen pressure", None, "", |s, _, cx| s.toggle(|o| &mut o.pressure, cx);
+    "pen.smooth", "Smooth handwriting", None, "", |s, _, cx| s.toggle(|o| &mut o.smooth, cx);
 
     "geometry.weld", "Merge vertices", None, "", |s, _, cx| s.with_session(cx, |s| s.weld());
     "geometry.detach", "Detach edges", Some(Icon::Unlink), "", |s, _, cx| s.with_session(cx, |s| s.detach());
@@ -230,6 +236,10 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "view.sidebar",
             "view.layers",
             "view.full-screen",
+            "|",
+            "theme.system",
+            "theme.light",
+            "theme.dark",
         ],
     ),
     ("Insert", &["insert.image", "insert.formula"]),
@@ -293,6 +303,9 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "eraser.whiteout",
             "|",
             "pen.pressure",
+            "pen.smooth",
+            "|",
+            "text.font",
         ],
     ),
     (
@@ -450,6 +463,10 @@ impl Shell {
             "snap.angle" => options.snap_angle,
             "select.all-layers" => options.all_layers,
             "pen.pressure" => options.pressure,
+            "pen.smooth" => options.smooth,
+            "theme.system" => self.settings.theme == Theme::System,
+            "theme.light" => self.settings.theme == Theme::Light,
+            "theme.dark" => self.settings.theme == Theme::Dark,
             "eraser.cut" => options.eraser == EraserMode::Cut,
             "eraser.delete" => options.eraser == EraserMode::Delete,
             "eraser.whiteout" => options.eraser == EraserMode::Whiteout,

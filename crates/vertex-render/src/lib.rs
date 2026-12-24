@@ -35,7 +35,7 @@ const PDF_BLOCK: u32 = 2048;
 const MAX_TEX_WIDTH: f64 = 4096.0;
 
 pub use reading::{Character, Content, Entry, Gap, Link, Target};
-pub use text::{Font, FontId, Glyph, Run, TextRenderer, describe_font, font, font_parts};
+pub use text::{Face, Font, FontId, Glyph, Run, TextRenderer, font};
 /// Premultiplied RGBA bitmap.
 pub use tiny_skia::Pixmap as Bitmap;
 
@@ -243,6 +243,9 @@ impl Renderer {
     fn background(&mut self, target: &mut Pixmap, page: &Page, area: Area, scale: f32) {
         let view = View::new(area, scale);
         target.fill(tiny_skia::Color::WHITE);
+        if !page.background_visible {
+            return;
+        }
         match &page.background {
             Background::Solid { color, style, .. } => {
                 target.fill(tiny_skia::Color::from_rgba8(color.r, color.g, color.b, 255));

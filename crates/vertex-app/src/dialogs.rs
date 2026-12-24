@@ -5,13 +5,14 @@ use std::rc::Rc;
 
 use gpui::*;
 use gpui_component::WindowExt;
-use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::button::ButtonVariants;
 use gpui_component::dialog::DialogFooter;
 use gpui_component::input::{Input, InputState};
 use gpui_component::menu::{DropdownMenu, PopupMenuItem};
 use vertex_xopp::{Background, Color, PaperStyle};
 
 use crate::language::{LANGUAGES, tr, tr_with};
+use crate::look::new_button;
 use crate::settings::{Theme, Touch};
 use crate::shell::Shell;
 
@@ -50,7 +51,7 @@ impl Choice {
     pub fn button(&self, cx: &App) -> impl IntoElement + use<> {
         let choice = self.clone();
         let current = self.names.get(self.get(cx)).cloned().unwrap_or_default();
-        let button = Button::new(self.id).label(current).dropdown_caret(true);
+        let button = new_button(self.id).label(current).dropdown_caret(true);
         button.dropdown_menu(move |mut menu, _, cx| {
             let current = choice.get(cx);
             for (index, name) in choice.names.iter().enumerate() {
@@ -110,9 +111,9 @@ impl Shell {
             let accept: Rc<Accept> =
                 Rc::new(move |window, cx| shell.update(cx, |shell, cx| accept(shell, window, cx)));
             let click = accept.clone();
-            let cancel = Button::new("cancel").label(tr("Cancel"));
+            let cancel = new_button("cancel").label(tr("Cancel"));
             let cancel = cancel.on_click(|_, window, cx| window.close_dialog(cx));
-            let ok = Button::new("ok").primary().label(tr("OK"));
+            let ok = new_button("ok").primary().label(tr("OK"));
             let ok = ok.on_click(move |_, window, cx| {
                 if click(window, cx) {
                     window.close_dialog(cx);

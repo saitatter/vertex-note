@@ -353,6 +353,7 @@ impl Loader<'_> {
                     config: String::new(),
                 },
                 background_name: None,
+                background_visible: true,
                 layers: vec![],
             }),
             (Some(Node::Page(_)), "background") => {

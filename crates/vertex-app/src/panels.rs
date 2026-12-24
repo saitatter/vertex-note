@@ -2,6 +2,7 @@
 //! Everything around the pages: menus, toolbar, sidebar, and status bar.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
@@ -10,30 +11,28 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::color_picker::{ColorPickerEvent, ColorPickerState};
 use gpui_component::input::{InputEvent, InputState, NumberInput};
 use gpui_component::menu::ContextMenuExt;
-use gpui_component::select::{SearchableVec, SelectEvent, SelectState};
 use gpui_component::slider::{SliderEvent, SliderState, ValueMapping};
-use gpui_component::{ActiveTheme, Selectable, Sizable};
+use gpui_component::{ActiveTheme, Sizable};
 use gpui_kit_assets::IconName;
 use vertex_edit::{CONSTRAINTS, PageId, Tool};
 use vertex_geometry::{ConstraintId, ConstraintKind};
-use vertex_render::{TextRenderer, describe_font, font_parts};
 use vertex_xopp::Color;
 
 use crate::canvas::opaque;
 use crate::commands;
+use crate::fonts::Fonts;
 use crate::language::{tr, tr_with};
+use crate::look::new_button;
+use crate::pictures::picture;
 use crate::shell::Shell;
 use crate::tiles::to_image;
-use crate::toolbar::entry;
-use crate::typing::Look;
+use crate::toolbar::{SMALL_PICTURE, entry, switched_on};
 
 /// Size of the box around the picture of a page.
 const THUMBNAIL: Size<f32> = Size {
     width: 150.0,
     height: 190.0,
 };
-/// Families that every system has.
-const GENERIC: [&str; 3] = ["Sans", "Serif", "Mono"];
 const ZOOMS: std::ops::RangeInclusive<f32> = 0.1..=8.0;
 const WIDTHS: std::ops::RangeInclusive<f32> = 0.25..=40.0;
 
@@ -66,13 +65,9 @@ pub struct Panels {
     pub outdated: bool,
     pub color: Entity<ColorPickerState>,
     pub width: Entity<SliderState>,
-    pub font: Entity<SelectState<SearchableVec<SharedString>>>,
-    /// Reads the names of the fonts.
-    _families: Task<()>,
-    pub font_size: Entity<InputState>,
-    /// What the fields for texts show.
-    pub look: Option<Look>,
-    /// The focus moves from a text to the fields for its look.
+    pub fonts: Rc<Fonts>,
+    _reading_fonts: Task<()>,
+    /// The focus moves from a text to the dialog for its look.
     pub styling: bool,
     /// The commands that were used last, by their families in the toolbar.
     pub last: HashMap<&'static str, &'static str>,
@@ -84,7 +79,7 @@ pub struct Panels {
     thumbnails: HashMap<PageId, Thumbnail>,
     drawing: Option<Task<()>>,
     values: Vec<Value>,
-    _changes: [Subscription; 7],
+    _changes: [Subscription; 4],
 }
 
 fn hsla_of(color: Color) -> Hsla {
@@ -111,11 +106,6 @@ impl Panels {
                 .step(0.01)
                 .mapping(ValueMapping::Logarithmic)
         });
-        let generic = GENERIC.map(SharedString::from).to_vec();
-        let font = cx.new(|cx| {
-            SelectState::new(SearchableVec::new(generic), None, window, cx).searchable(true)
-        });
-        let font_size = cx.new(|cx| InputState::new(window, cx));
         let page = cx.new(|cx| InputState::new(window, cx));
         let zoom = cx.new(|_| {
             SliderState::new()
@@ -124,15 +114,11 @@ impl Panels {
                 .step(0.01)
                 .mapping(ValueMapping::Logarithmic)
         });
-        let families = cx.background_spawn(async { TextRenderer::new().families() });
-        let families = cx.spawn_in(window, async move |this, cx| {
-            let found = families.await.into_iter().map(SharedString::from);
-            let families = GENERIC.map(SharedString::from).into_iter().chain(found);
-            let families = SearchableVec::new(families.collect::<Vec<_>>());
-            let _ = this.update_in(cx, |shell, window, cx| {
-                let font = &shell.panels.font;
-                font.update(cx, |state, cx| state.set_items(families, window, cx));
-                shell.panels.look = None;
+        let fonts = cx.background_spawn(async { Fonts::read() });
+        let reading_fonts = cx.spawn(async move |this, cx| {
+            let fonts = fonts.await;
+            let _ = this.update(cx, |shell: &mut Shell, cx| {
+                shell.panels.fonts = Rc::new(fonts);
                 cx.notify();
             });
         });
@@ -161,41 +147,14 @@ impl Panels {
                 SliderEvent::Change(value) => shell.preview_width(f64::from(value.end()), cx),
                 SliderEvent::Release(value) => shell.set_width(f64::from(value.end()), cx),
             }),
-            cx.subscribe(&font, |shell, _, event: &SelectEvent<_>, cx| {
-                if let SelectEvent::Confirm(Some(family)) = event {
-                    let family: &SharedString = family;
-                    shell.change_look(
-                        |look| {
-                            let (_, bold, italic) = font_parts(&look.font);
-                            look.font = describe_font(family, bold, italic);
-                        },
-                        cx,
-                    );
-                }
-            }),
-            cx.subscribe_in(&font, window, |shell, _, _: &DismissEvent, window, cx| {
-                shell.continue_typing(window, cx);
-            }),
-            cx.subscribe_in(&font_size, window, |shell, input, event, window, cx| {
-                let done = matches!(event, InputEvent::PressEnter { .. });
-                if done || matches!(event, InputEvent::Blur) {
-                    let size = input.read(cx).value().trim().replace(',', ".").parse();
-                    shell.set_font_size(size.unwrap_or(0.0), cx);
-                }
-                if done {
-                    shell.continue_typing(window, cx);
-                }
-            }),
         ];
         Self {
             tab: Tab::Pages,
             outdated: true,
             color,
             width,
-            font,
-            _families: families,
-            font_size,
-            look: None,
+            fonts: Rc::default(),
+            _reading_fonts: reading_fonts,
             styling: false,
             last: HashMap::new(),
             page,
@@ -218,22 +177,6 @@ impl Panels {
 }
 
 impl Shell {
-    /// Fills the fields for texts.
-    fn update_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let look = self.look();
-        if self.panels.look.as_ref() != Some(&look) {
-            let family = SharedString::from(font_parts(&look.font).0);
-            self.panels.font.update(cx, |state, cx| {
-                state.set_selected_value(&family, window, cx);
-            });
-            let size = ((look.size * 100.0).round() / 100.0).to_string();
-            self.panels.font_size.update(cx, |state, cx| {
-                state.set_value(size, window, cx);
-            });
-            self.panels.look = Some(look);
-        }
-    }
-
     /// Brings the fields up to date with the document and the options.
     pub fn update_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.panels.outdated) {
@@ -245,7 +188,6 @@ impl Shell {
                 .width
                 .update(cx, |state, cx| state.set_value(width, window, cx));
         }
-        self.update_look(window, cx);
         let page = self.current_page() + 1;
         if self.panels.shown_page != page {
             self.panels.shown_page = page;
@@ -316,22 +258,29 @@ impl Shell {
 
     pub fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tab = self.panels.tab;
-        let mut tabs = vec![(Tab::Pages, tr("Pages")), (Tab::Layers, tr("Layers"))];
         let has_outline = !self.reading.outline.is_empty();
-        if has_outline {
-            tabs.push((Tab::Outline, tr("Contents")));
-        }
         let tab = if tab == Tab::Outline && !has_outline {
             Tab::Pages
         } else {
             tab
         };
-        let tabs = tabs.into_iter().enumerate().map(|(index, (own, name))| {
-            Button::new(("tab", index))
+        let tabs = [
+            (Tab::Pages, "sidebar.pages", tr("Pages")),
+            (Tab::Layers, "sidebar.layers", tr("Layers")),
+            (Tab::Outline, "sidebar.outline", tr("Contents")),
+        ];
+        let dark = cx.theme().is_dark();
+        let tabs = tabs
+            .into_iter()
+            .filter(|(own, ..)| *own != Tab::Outline || has_outline);
+        let tabs = tabs.map(|(own, id, name)| {
+            new_button(id)
                 .ghost()
-                .small()
-                .label(name)
-                .selected(tab == own)
+                .size(px(32.0))
+                .px_0()
+                .children(picture(id, dark).map(|picture| img(picture).size(SMALL_PICTURE)))
+                .tooltip(name)
+                .when(tab == own, |button| switched_on(button, cx))
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     shell.panels.tab = own;
                     cx.notify();
@@ -343,21 +292,66 @@ impl Shell {
             Tab::Layers => self.layer_list(cx).into_any_element(),
             Tab::Outline => self.outline_list(cx).into_any_element(),
         };
+        let close = new_button("close-sidebar")
+            .ghost()
+            .small()
+            .icon(IconName::X)
+            .tooltip(tr("Close the sidebar"))
+            .on_click(cx.listener(|shell, _, _, cx| shell.toggle_sidebar(cx)));
+        let theme = cx.theme();
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .p_1()
+            .bg(theme.title_bar)
+            .border_b_1()
+            .border_color(theme.border)
+            .children(tabs)
+            .child(div().flex_1())
+            .child(close);
         div()
             .flex()
             .flex_col()
             .w(px(200.0))
             .h_full()
+            .bg(theme.sidebar)
             .border_r_1()
-            .border_color(cx.theme().border)
-            .child(div().flex().gap_1().p_1().children(tabs))
+            .border_color(theme.border)
+            .child(header)
             .child(div().flex().flex_col().flex_1().min_h_0().child(content))
+    }
+
+    /// Buttons below a list of the sidebar.
+    fn list_buttons(
+        &self,
+        buttons: &[(&'static str, IconName)],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let buttons = buttons.iter().map(|(id, icon)| {
+            let id = *id;
+            new_button(SharedString::from(format!("list-{id}")))
+                .ghost()
+                .small()
+                .icon(*icon)
+                .tooltip(commands::label(id))
+                .on_click(cx.listener(move |shell, _, window, cx| shell.run(id, window, cx)))
+        });
+        let buttons: Vec<_> = buttons.collect();
+        div()
+            .flex()
+            .gap_1()
+            .p_1()
+            .bg(cx.theme().title_bar)
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .children(buttons)
     }
 
     fn page_list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let shell = cx.entity();
         let count = self.session.editor.pages().len();
-        uniform_list("thumbnails", count, move |range, _, cx| {
+        let list = uniform_list("thumbnails", count, move |range, _, cx| {
             let state = shell.read(cx);
             let current = state.current_page();
             let theme = cx.theme();
@@ -367,7 +361,7 @@ impl Shell {
                 let fit = THUMBNAIL.width / page.width as f32;
                 let fit = fit.min(THUMBNAIL.height / page.height as f32);
                 let border = if index == current {
-                    theme.primary
+                    theme.blue
                 } else {
                     theme.border
                 };
@@ -385,11 +379,12 @@ impl Shell {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
+                        .hover(|page| page.bg(theme.accent.opacity(0.5)))
                         .child(
                             div()
                                 .w(px(page.width as f32 * fit))
                                 .h(px(page.height as f32 * fit))
-                                .border_1()
+                                .border_2()
                                 .border_color(border)
                                 .bg(white())
                                 .children(image),
@@ -401,8 +396,20 @@ impl Shell {
                 )
             });
             items.collect::<Vec<_>>()
-        })
-        .flex_1()
+        });
+        let buttons = [
+            ("page.up", IconName::ChevronUp),
+            ("page.down", IconName::ChevronDown),
+            ("page.duplicate", IconName::Copy),
+            ("page.delete", IconName::Trash),
+        ];
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(list.flex_1())
+            .child(self.list_buttons(&buttons, cx))
     }
 
     fn layer_list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -426,6 +433,7 @@ impl Shell {
                 .px_2()
                 .py_1()
                 .cursor_pointer()
+                .hover(|row| row.bg(selected.opacity(0.5)))
                 .when(index == current, |row| row.bg(selected))
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     shell.finish_typing(cx);
@@ -433,44 +441,26 @@ impl Shell {
                     cx.notify();
                 }))
                 .child(
-                    Button::new(("visible", index))
+                    new_button(("visible", index))
                         .ghost()
                         .xsmall()
                         .icon(icon)
                         .tooltip(tr("Show or hide this layer"))
                         .on_click(cx.listener(move |shell, _, _, cx| {
                             cx.stop_propagation();
-                            shell.session.editor.show_layer(page, index, !visible);
-                            shell.session.forget_missing();
-                            cx.notify();
+                            shell.show_layer(page, Some(index), !visible, cx);
                         })),
                 )
                 .child(div().flex_1().truncate().child(name))
         });
         let rows: Vec<_> = rows.collect();
         let buttons = [
-            "layer.add",
-            "layer.rename",
-            "layer.up",
-            "layer.down",
-            "layer.delete",
+            ("layer.add", IconName::Plus),
+            ("layer.rename", IconName::Pen),
+            ("layer.up", IconName::ChevronUp),
+            ("layer.down", IconName::ChevronDown),
+            ("layer.delete", IconName::Trash),
         ];
-        let icons = [
-            IconName::Plus,
-            IconName::Pen,
-            IconName::ChevronUp,
-            IconName::ChevronDown,
-            IconName::Trash,
-        ];
-        let buttons = buttons.into_iter().zip(icons).map(|(id, icon)| {
-            Button::new(id)
-                .ghost()
-                .small()
-                .icon(icon)
-                .tooltip(commands::label(id))
-                .on_click(cx.listener(move |shell, _, window, cx| shell.run(id, window, cx)))
-        });
-        let buttons: Vec<_> = buttons.collect();
         div()
             .flex()
             .flex_col()
@@ -484,7 +474,7 @@ impl Shell {
                     .overflow_y_scroll()
                     .children(rows),
             )
-            .child(div().flex().p_1().children(buttons))
+            .child(self.list_buttons(&buttons, cx))
     }
 
     // Geometry
@@ -550,7 +540,7 @@ impl Shell {
         }
         self.session.parts()?;
         let command = |id: &'static str| {
-            Button::new(id)
+            new_button(id)
                 .outline()
                 .xsmall()
                 .label(commands::label(id))
@@ -575,7 +565,7 @@ impl Shell {
         let depth: Vec<_> = depth.into_iter().map(command).collect();
         let possible = self.session.possible_constraints();
         let possible = possible.into_iter().map(|kind| {
-            Button::new(SharedString::from(format!("add-{kind:?}")))
+            new_button(SharedString::from(format!("add-{kind:?}")))
                 .outline()
                 .xsmall()
                 .label(tr(name_of(kind)))
@@ -597,7 +587,7 @@ impl Shell {
                     div().w(px(72.0)).child(input)
                 }))
                 .child(
-                    Button::new(SharedString::from(format!("remove-{id:?}")))
+                    new_button(SharedString::from(format!("remove-{id:?}")))
                         .ghost()
                         .xsmall()
                         .icon(IconName::Trash)
@@ -677,6 +667,30 @@ impl Shell {
             let ids = ids.into_iter();
             ids.fold(menu, |menu, id| entry(menu, id, &shell, cx))
         })
+    }
+
+    /// `None` is the background.
+    pub fn show_layer(
+        &mut self,
+        page: usize,
+        layer: Option<usize>,
+        visible: bool,
+        cx: &mut Context<Self>,
+    ) {
+        match layer {
+            Some(layer) => self.session.editor.show_layer(page, layer, visible),
+            None => self.session.editor.show_background(page, visible),
+        }
+        self.session.forget_missing();
+        cx.notify();
+    }
+
+    pub fn show_all_layers(&mut self, page: usize, visible: bool, cx: &mut Context<Self>) {
+        let layers = self.session.editor.pages().get(page);
+        for layer in 0..layers.map_or(0, |page| page.layers.len()) {
+            self.show_layer(page, Some(layer), visible, cx);
+        }
+        self.show_layer(page, None, visible, cx);
     }
 
     pub fn show_layers(&mut self, cx: &mut Context<Self>) {

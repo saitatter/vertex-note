@@ -82,15 +82,6 @@ impl Shell {
         }
     }
 
-    /// Goes back to the text after its look was changed.
-    pub fn continue_typing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.panels.styling = false;
-        match &self.typing {
-            Some(field) => field.state.update(cx, |state, cx| state.focus(window, cx)),
-            None => window.focus(&self.focus, cx),
-        }
-    }
-
     /// The look of the text that is typed or selected, or of the next one.
     pub fn look(&self) -> Look {
         let options = &self.session.options;
@@ -148,6 +139,7 @@ impl Shell {
         let page = self.session.editor.index_of(*page)?;
         let place = self.in_canvas(page, [text.x, text.y])?;
         let size = text.size as f32 * self.view.scale();
+        let fonts = &self.panels.fonts;
         // Only an estimate: enough for wide letters, and one more to come.
         let longest = text.text.lines().map(|line| line.chars().count()).max();
         let width = (longest.unwrap_or(0) as f32 + 4.0) * size * 0.75;
@@ -172,7 +164,7 @@ impl Shell {
                         .appearance(false)
                         .bordered(false)
                         .xsmall()
-                        .font_family(text.font.clone())
+                        .font(fonts.typeface(&fonts.face(&text.font)))
                         .text_size(px(size))
                         .line_height(px(size * LINE_HEIGHT))
                         .text_color(opaque(text.color))

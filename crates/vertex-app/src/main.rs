@@ -9,9 +9,11 @@ mod dialogs;
 mod export;
 mod extensions;
 mod files;
+mod fonts;
 mod handwriting;
 mod language;
 mod latex;
+mod look;
 mod panels;
 #[cfg(windows)]
 mod pen;
@@ -67,7 +69,7 @@ fn main() {
             ..Default::default()
         };
         cx.open_window(options, move |window, cx| {
-            Shell::apply_theme(settings.theme, window, cx);
+            look::apply_theme(settings.theme, window, cx);
             let shell = cx.new(|cx| Shell::new(file, opened, settings, problem, window, cx));
             cx.new(|cx| Root::new(shell, window, cx))
         })

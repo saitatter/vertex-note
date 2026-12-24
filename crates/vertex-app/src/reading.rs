@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use gpui::*;
-use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::button::ButtonVariants;
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{ActiveTheme, Sizable};
 use gpui_kit_assets::IconName;
@@ -16,6 +16,7 @@ use vertex_xopp::{Background, Cap, Color, Element, Page, Rect, Stroke, Tool as I
 
 use crate::canvas::opaque;
 use crate::language::tr;
+use crate::look::new_button;
 use crate::shell::Shell;
 
 /// How far a click may move in pixels.
@@ -472,7 +473,7 @@ impl Shell {
             None => "0".to_owned(),
         };
         let button = |id: &'static str, icon: IconName, hint: SharedString| {
-            Button::new(id).ghost().small().icon(icon).tooltip(hint)
+            new_button(id).ghost().small().icon(icon).tooltip(hint)
         };
         let theme = cx.theme();
         let bar = div()

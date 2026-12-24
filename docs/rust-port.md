@@ -58,8 +58,11 @@ Works:
 - Documents: opening and saving everything in `test/files`, annotating PDFs, backups and recovery after a crash.
 - Writing: pen with pressure (Windows), highlighter, erasers, laser pointer, shapes and their recognition, text,
   images, selections with moving, scaling, rotating, copying and pasting.
+- Written strokes are smoothed when the pen is lifted: mice only know whole pixels, which would become visible when
+  zooming in later. No point moves by more than what was visible while writing, see `vertex-edit/src/smooth.rs`.
 - Pages and layers: adding, removing, moving, and duplicating them; page formats and backgrounds; thumbnails.
-  The sidebar and the status bar show the layers.
+  The sidebar and the menu below the pages show the layers, which can be hidden like the background.
+- Fonts are chosen in a dialog with a sample. All weights are read and written like Pango does it.
 - Handwriting becomes text, digits and letters alike, with the recognizers that Windows has installed. The shape
   recognizer does this once the pen rests, and what it looks for can be chosen next to it.
 - Geometry: drawing with snapping, editing of vertices, edges, faces, and constraints, boxes and extrusion.
@@ -73,6 +76,7 @@ Works:
 - [Plugins](plugins.md) in a sandbox, with an interface of their own.
 - Menus, toolbar, and the bar below the pages are arranged like in the C++ version and use its colored icons. The
   workspaces for writing, geometry, and 3D have toolbars of their own.
+- A light and a dark theme, whose colors are in `vertex-app/src/look.rs`. The one of the system is the standard.
 - Settings; shortcuts and toolbars that can be changed in a dialog; English and Romanian.
 
 Known gaps in what exists:

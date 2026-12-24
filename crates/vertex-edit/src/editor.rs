@@ -81,6 +81,7 @@ impl Edit {
             && before.height == after.height
             && before.background == after.background
             && before.background_name == after.background_name
+            && before.background_visible == after.background_visible
             && before.layers.len() == after.layers.len()
             && before.layers.iter().zip(&after.layers).all(same_layer);
         if !only_elements {
@@ -389,7 +390,10 @@ impl Editor {
                     (after, before)
                 };
                 let range = *at..at + old.len();
-                let looks = |page: &Page| page.layers.iter().map(|l| l.visible).collect::<Vec<_>>();
+                let looks = |page: &Page| {
+                    let layers = page.layers.iter().map(|layer| layer.visible);
+                    layers.chain([page.background_visible]).collect::<Vec<_>>()
+                };
                 let ids = self.ids[range.clone()].iter().copied();
                 let shown: HashMap<_, _> = ids
                     .zip(self.document.pages[range.clone()].iter().map(looks))
@@ -638,6 +642,16 @@ impl Editor {
         }
     }
 
+    /// Is not saved either.
+    pub fn show_background(&mut self, page: usize, visible: bool) {
+        if let Some(own) = self.document.pages.get_mut(page)
+            && own.background_visible != visible
+        {
+            own.background_visible = visible;
+            self.events.push(Event::Redraw(self.ids[page]));
+        }
+    }
+
     // Elements
 
     /// Adds to the current layer, which becomes visible.
@@ -713,6 +727,16 @@ mod tests {
         let mut editor = Editor::new();
         (0..count).for_each(|i| editor.add(0, "Write", vec![line(i as f64 * 20.0)]));
         editor
+    }
+
+    #[test]
+    fn hiding_the_background_changes_only_the_look() {
+        let mut editor = Editor::new();
+        editor.show_background(0, false);
+        editor.show_background(7, false);
+        assert!(!editor.pages()[0].background_visible);
+        assert!(!editor.is_modified() && editor.undo_name().is_none());
+        assert!(matches!(editor.take_events()[..], [Event::Redraw(_)]));
     }
 
     #[test]

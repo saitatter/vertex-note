@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+use std::collections::{BTreeSet, HashSet};
+
+use cosmic_text::fontdb::Database;
 use cosmic_text::{
     Attrs, Buffer, CacheKey, CacheKeyFlags, Color, Family, FontSystem, LayoutGlyph, Metrics,
     Shaping, Style, SwashCache, Weight,
@@ -10,41 +13,132 @@ use crate::View;
 
 const LINE_HEIGHT: f32 = 1.2;
 
+type SetFamily = fn(&mut Database, String);
+
+/// Fonts for the generic names, unless the system has the standard ones. The first that exists is used.
+const SANS: &[&str] = &[
+    "Segoe UI",
+    "Helvetica Neue",
+    "Helvetica",
+    "DejaVu Sans",
+    "Noto Sans",
+];
+const SERIF: &[&str] = &["Times New Roman", "Times", "Noto Serif", "Liberation Serif"];
+const MONO: &[&str] = &[
+    "Consolas",
+    "Menlo",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Courier New",
+];
+
 pub struct TextRenderer {
     fonts: FontSystem,
+    /// Names of all families in lower case.
+    families: HashSet<String>,
     glyphs: SwashCache,
 }
 
-/// Splits a Pango description such as "DejaVu Sans Bold Italic".
-fn parse_font(description: &str) -> (String, Weight, Style) {
+/// How bold letters are: the name in descriptions of fonts, and the one for people.
+const WEIGHTS: [(u16, &str, &str); 10] = [
+    (100, "Thin", "Thin"),
+    (200, "Ultra-Light", "Extralight"),
+    (300, "Light", "Light"),
+    (350, "Semi-Light", "Semilight"),
+    (400, "", "Regular"),
+    (500, "Medium", "Medium"),
+    (600, "Semi-Bold", "Semibold"),
+    (700, "Bold", "Bold"),
+    (800, "Ultra-Bold", "Extrabold"),
+    (900, "Heavy", "Black"),
+];
+
+fn weight_of(word: &str) -> Option<u16> {
+    let word = word.replace('-', "").to_ascii_lowercase();
+    Some(match word.as_str() {
+        "thin" => 100,
+        "ultralight" | "extralight" => 200,
+        "light" => 300,
+        "semilight" | "demilight" => 350,
+        "regular" | "normal" => 400,
+        "medium" => 500,
+        "semibold" | "demibold" => 600,
+        "bold" => 700,
+        "ultrabold" | "extrabold" => 800,
+        "heavy" | "black" => 900,
+        _ => return None,
+    })
+}
+
+/// Splits a Pango description such as "DejaVu Sans Bold Italic". Words that belong to the name of a
+/// known family stay there, as in "Arial Black".
+fn parse_font(description: &str, is_known: impl Fn(&str) -> bool) -> (String, Weight, Style) {
     let (mut weight, mut style) = (Weight::NORMAL, Style::Normal);
     let mut words: Vec<_> = description.split_whitespace().collect();
-    while words.len() > 1 {
-        match words[words.len() - 1].to_ascii_lowercase().as_str() {
-            "bold" => weight = Weight::BOLD,
-            "light" => weight = Weight::LIGHT,
-            "medium" => weight = Weight::MEDIUM,
-            "italic" => style = Style::Italic,
-            "oblique" => style = Style::Oblique,
-            "regular" | "normal" => {}
-            _ => break,
+    while words.len() > 1 && !is_known(&words.join(" ")) {
+        let word = words[words.len() - 1];
+        if let Some(own) = weight_of(word) {
+            // "Regular" says nothing about the words before.
+            if own != Weight::NORMAL.0 {
+                weight = Weight(own);
+            }
+        } else if word.eq_ignore_ascii_case("italic") {
+            style = Style::Italic;
+        } else if word.eq_ignore_ascii_case("oblique") {
+            style = Style::Oblique;
+        } else {
+            break;
         }
         words.pop();
     }
     (words.join(" "), weight, style)
 }
 
-/// Family, and whether it is bold and italic.
-pub fn font_parts(description: &str) -> (String, bool, bool) {
-    let (family, weight, style) = parse_font(description);
-    (family, weight == Weight::BOLD, style != Style::Normal)
+/// One font of a family.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Face {
+    pub family: String,
+    pub weight: u16,
+    pub italic: bool,
 }
 
-/// The opposite of [`font_parts`].
-pub fn describe_font(family: &str, bold: bool, italic: bool) -> String {
-    let bold = if bold { " Bold" } else { "" };
-    let italic = if italic { " Italic" } else { "" };
-    format!("{family}{bold}{italic}")
+impl Face {
+    pub fn parse(description: &str) -> Self {
+        let (family, weight, style) = parse_font(description, |_| false);
+        Self {
+            family,
+            weight: weight.0,
+            italic: style != Style::Normal,
+        }
+    }
+
+    pub fn is_bold(&self) -> bool {
+        self.weight >= 600
+    }
+
+    fn named(&self, name: impl Fn(&(u16, &'static str, &'static str)) -> &'static str) -> String {
+        let closest = |entry: &&(u16, _, _)| entry.0.abs_diff(self.weight);
+        let weight = WEIGHTS.iter().min_by_key(closest).map_or("", name);
+        // Families such as "Arial Black" already say it.
+        let last = self.family.split_whitespace().last();
+        let is_said = last.and_then(weight_of) == Some(self.weight);
+        let weight = if is_said { "" } else { weight };
+        let italic = if self.italic { "Italic" } else { "" };
+        let words = [self.family.as_str(), weight, italic];
+        let words: Vec<_> = words.into_iter().filter(|word| !word.is_empty()).collect();
+        words.join(" ")
+    }
+
+    /// As it is in documents. The opposite of [`Self::parse`].
+    pub fn description(&self) -> String {
+        self.named(|(_, name, _)| name)
+    }
+
+    /// For people.
+    pub fn name(&self) -> String {
+        let name = self.named(|(_, _, name)| name);
+        name.replace(" Regular Italic", " Italic")
+    }
 }
 
 pub type FontId = cosmic_text::fontdb::ID;
@@ -58,7 +152,7 @@ pub struct Font {
 }
 
 pub fn font(description: &str) -> Font {
-    let (family, weight, style) = parse_font(description);
+    let (family, weight, style) = parse_font(description, |_| false);
     let family = match family.to_ascii_lowercase().as_str() {
         "sans" => "sans-serif".to_owned(),
         "mono" => "monospace".to_owned(),
@@ -102,24 +196,66 @@ impl Default for TextRenderer {
 
 impl TextRenderer {
     pub fn new() -> Self {
+        let mut fonts = FontSystem::new();
+        let names = fonts.db().faces().flat_map(|face| &face.families);
+        let families: HashSet<_> = names.map(|(name, _)| name.to_lowercase()).collect();
+        // The standard ones are missing on Windows and macOS, where all three would look the same.
+        let generic: [(_, _, SetFamily); 3] = [
+            (Family::SansSerif, SANS, Database::set_sans_serif_family),
+            (Family::Serif, SERIF, Database::set_serif_family),
+            (Family::Monospace, MONO, Database::set_monospace_family),
+        ];
+        for (family, names, set) in generic {
+            let exists = |name: &str| families.contains(&name.to_lowercase());
+            if exists(fonts.db().family_name(&family)) {
+                continue;
+            }
+            if let Some(name) = names.iter().find(|name| exists(name)) {
+                set(fonts.db_mut(), (*name).to_owned());
+            }
+        }
         Self {
-            fonts: FontSystem::new(),
+            fonts,
+            families,
             glyphs: SwashCache::new(),
         }
     }
 
-    /// Names of all fonts that can be used.
-    pub fn families(&self) -> Vec<String> {
-        let faces = self.fonts.db().faces();
-        let names = faces.filter_map(|face| Some(face.families.first()?.0.clone()));
+    /// All fonts that can be used.
+    pub fn faces(&self) -> Vec<Face> {
+        let faces = self.fonts.db().faces().filter_map(|face| {
+            Some(Face {
+                family: face.families.first()?.0.clone(),
+                weight: face.weight.0,
+                italic: face.style != Style::Normal,
+            })
+        });
         // Those of the system that are not for people.
-        let names = names.filter(|name| !name.starts_with(['.', '@']));
-        let names: std::collections::BTreeSet<_> = names.collect();
-        names.into_iter().collect()
+        let faces = faces.filter(|face| !face.family.starts_with(['.', '@']));
+        let faces: BTreeSet<_> = faces.collect();
+        faces.into_iter().collect()
+    }
+
+    /// The family that is really used for a font, such as the one behind "Sans".
+    pub fn family(&mut self, font: &str) -> Option<String> {
+        let text = Text {
+            text: "a".into(),
+            font: font.into(),
+            size: 12.0,
+            x: 0.0,
+            y: 0.0,
+            color: vertex_xopp::Color::BLACK,
+            audio: None,
+        };
+        let buffer = self.layout(&text, 12.0);
+        let id = buffer.layout_runs().next()?.glyphs.first()?.font_id;
+        let face = self.fonts.db().face(id)?;
+        Some(face.families.first()?.0.clone())
     }
 
     fn layout(&mut self, text: &Text, size: f32) -> Buffer {
-        let (name, weight, style) = parse_font(&text.font);
+        let is_known = |name: &str| self.families.contains(&name.to_lowercase());
+        let (name, weight, style) = parse_font(&text.font, is_known);
         let family = match name.to_ascii_lowercase().as_str() {
             "sans" | "sans-serif" => Family::SansSerif,
             "serif" => Family::Serif,
@@ -320,15 +456,48 @@ mod tests {
     fn font_descriptions() {
         for description in [
             "Sans",
-            "DejaVu Sans Bold",
-            "C059 Italic",
-            "Arial Bold Italic",
+            "Sans Bold",
+            "Segoe UI Semi-Bold Italic",
+            "DejaVu Sans Mono Heavy",
+            "Noto Serif Ultra-Light",
         ] {
-            let (family, bold, italic) = font_parts(description);
-            assert_eq!(describe_font(&family, bold, italic), description);
+            assert_eq!(Face::parse(description).description(), description);
         }
-        let parsed = parse_font("DejaVu Sans Bold Italic");
-        assert_eq!(parsed, ("DejaVu Sans".into(), Weight::BOLD, Style::Italic));
-        assert_eq!(parse_font("Bold").0, "Bold");
+        let face = Face::parse("DejaVu Sans SemiBold Oblique");
+        assert_eq!((face.family.as_str(), face.weight), ("DejaVu Sans", 600));
+        assert_eq!(face.name(), "DejaVu Sans Semibold Italic");
+        assert_eq!(Face::parse("Sans Italic").name(), "Sans Italic");
+        assert_eq!(Face::parse("Sans").name(), "Sans Regular");
+        assert_eq!(Face::parse("Bold").family, "Bold");
+        // The name of a family may end like a weight.
+        let black = Face {
+            family: "Arial Black".into(),
+            weight: 900,
+            italic: true,
+        };
+        assert_eq!(black.description(), "Arial Black Italic");
+        let known = |name: &str| name == "Arial Black";
+        let (family, weight, style) = parse_font("Arial Black Italic", known);
+        assert_eq!((family.as_str(), weight), ("Arial Black", Weight::NORMAL));
+        assert_eq!(style, Style::Italic);
+    }
+
+    #[test]
+    fn all_fonts_are_found_by_their_description() {
+        let mut renderer = TextRenderer::new();
+        let faces = renderer.faces();
+        assert!(!faces.is_empty());
+        let [sans, serif, mono] = ["Sans", "Serif", "Mono"].map(|name| renderer.family(name));
+        assert!(sans.is_some());
+        if cfg!(windows) {
+            assert!(sans != serif && serif != mono && mono != sans);
+        }
+        let mut found = 0;
+        for face in &faces {
+            // Some fonts have no letters.
+            let family = renderer.family(&face.description());
+            found += usize::from(family.as_ref() == Some(&face.family));
+        }
+        assert!(2 * found > faces.len(), "{found} of {}", faces.len());
     }
 }

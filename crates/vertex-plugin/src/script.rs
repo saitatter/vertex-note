@@ -202,6 +202,7 @@ fn add_page(lua: &Lua, page: Value) -> Result<()> {
                 config: String::new(),
             },
             background_name: None,
+            background_visible: true,
             layers: vec![Layer {
                 elements: elements.collect::<Result<_>>()?,
                 ..Layer::default()

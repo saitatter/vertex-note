@@ -136,6 +136,9 @@ impl Writer {
     }
 
     fn background(&mut self, page: &Page) {
+        if !page.background_visible {
+            return;
+        }
         let whole = Rect {
             left: 0.0,
             top: 0.0,

@@ -5,13 +5,14 @@ use std::collections::BTreeMap;
 
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::button::ButtonVariants;
 use gpui_component::checkbox::Checkbox;
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{ActiveTheme, Disableable, Sizable};
 
 use crate::commands::{self, COMMANDS};
 use crate::language::{tr, tr_with};
+use crate::look::new_button;
 use crate::shell::Shell;
 use crate::toolbar::{self, ROW, SEPARATOR, shortcut};
 
@@ -167,7 +168,7 @@ impl Customizer {
 
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let buttons = self.draft.toolbar.iter().enumerate().map(|(index, id)| {
-            let button = Button::new(("place", index)).ghost().small();
+            let button = new_button(("place", index)).ghost().small();
             let entry = self.draft.entries.iter().find(|entry| entry.id == *id);
             let button = match (entry, toolbar::group(id)) {
                 _ if id == ROW => button.label(tr("New row")),
@@ -199,14 +200,14 @@ impl Customizer {
     fn arrangement(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let nothing = self.chosen.is_none();
         let shift = |id, label, by| {
-            let button = Button::new(id).small().label(tr(label)).disabled(nothing);
+            let button = new_button(id).small().label(tr(label)).disabled(nothing);
             button.on_click(cx.listener(move |this, _, _, cx| {
                 this.chosen = this.chosen.map(|index| this.draft.shift(index, by));
                 cx.notify();
             }))
         };
         let (left, right) = (shift("left", "Left", -1), shift("right", "Right", 1));
-        let remove = Button::new("remove").small().label(tr("Remove"));
+        let remove = new_button("remove").small().label(tr("Remove"));
         let remove = remove
             .disabled(nothing)
             .on_click(cx.listener(|this, _, _, cx| {
@@ -218,7 +219,7 @@ impl Customizer {
                 cx.notify();
             }));
         let insert = |id, label, what: &'static str| {
-            let button = Button::new(id).small().label(label);
+            let button = new_button(id).small().label(label);
             button.on_click(cx.listener(move |this, _, _, cx| {
                 let end = this.draft.toolbar.len();
                 let index = this.chosen.map_or(end, |index| (index + 1).min(end));
@@ -229,7 +230,7 @@ impl Customizer {
         };
         let separator = insert("separator", tr("Add separator"), SEPARATOR);
         let row = insert("row", tr("Add row"), ROW);
-        let standard = Button::new("standard").small().label(tr("Standard"));
+        let standard = new_button("standard").small().label(tr("Standard"));
         let standard = standard.on_click(cx.listener(|this, _, _, cx| {
             this.draft.toolbar = this.draft.standard_toolbar.clone();
             this.chosen = None;
@@ -251,14 +252,14 @@ impl Customizer {
             keys.join(", ").into()
         };
         let id = entry.id.clone();
-        let change = Button::new(("keys", index)).small().label(text);
+        let change = new_button(("keys", index)).small().label(text);
         let change = change.when(waiting, ButtonVariants::primary);
         let change = change.on_click(cx.listener(move |this, _, _, cx| this.wait(id.clone(), cx)));
 
         let changed = self.draft.keys.contains_key(&entry.id);
         let (id, removes) = (entry.id.clone(), !changed);
         let label = if changed { "Standard" } else { "Remove" };
-        let reset = Button::new(("reset", index))
+        let reset = new_button(("reset", index))
             .small()
             .ghost()
             .label(tr(label));

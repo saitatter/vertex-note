@@ -82,6 +82,7 @@ fn everything() -> Document {
             config: String::new(),
         },
         background_name: None,
+        background_visible: true,
         layers: vec![
             Layer {
                 elements: elements.into_iter().map(Arc::new).collect(),

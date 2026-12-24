@@ -65,7 +65,10 @@ const PICTURES: &[Picture] = pictures![
     "select-rect", "dark/hicolor/scalable", "dark/hicolor/scalable";
     "shape-recognizer", "dark/hicolor/scalable", "dark/hicolor/scalable";
     "show-paired-pages", "dark/hicolor/scalable", "dark/hicolor/scalable";
+    "sidebar-index", "dark/hicolor/scalable", "dark/hicolor/scalable";
+    "sidebar-layer", "light/hicolor/scalable", "dark/hicolor/scalable";
     "sidebar-layerstack", "light/hicolor/scalable", "dark/hicolor/scalable";
+    "sidebar-page-preview", "dark/hicolor/scalable", "dark/hicolor/scalable";
     "sidebar-show", "light/hicolor/scalable", "dark/hicolor/scalable";
     "snapping-grid", "dark/hicolor/scalable", "dark/hicolor/scalable";
     "snapping-rotation", "light/hicolor/scalable", "dark/hicolor/scalable";
@@ -172,6 +175,9 @@ const USES: &[(&str, &str)] = &[
     ("audio.forward", "audio-seek-forwards"),
     ("page.number", "page-spinner"),
     ("layer.current", "combo-layer"),
+    ("sidebar.pages", "sidebar-page-preview"),
+    ("sidebar.layers", "sidebar-layer"),
+    ("sidebar.outline", "sidebar-index"),
     ("style.fill", "fill"),
     ("style.fine", "thickness-fine"),
     ("style.medium", "thickness-medium"),
@@ -215,7 +221,13 @@ mod tests {
                 let picture = picture(id, dark).unwrap();
                 assert!(load(&picture).is_some(), "{id} needs {picture}");
             }
-            let parts = ["page.number", "layer.current"];
+            let parts = [
+                "page.number",
+                "layer.current",
+                "sidebar.pages",
+                "sidebar.layers",
+                "sidebar.outline",
+            ];
             let is_part =
                 parts.contains(id) || id.starts_with("style.") || id.starts_with("dashes.");
             assert!(is_part || crate::commands::find(id).is_some(), "{id}");

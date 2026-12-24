@@ -68,6 +68,8 @@ pub struct Page {
     pub height: f64,
     pub background: Background,
     pub background_name: Option<String>,
+    /// Is not part of documents, like [`Layer::visible`].
+    pub background_visible: bool,
     pub layers: Vec<Layer>,
 }
 
@@ -96,6 +98,7 @@ impl Default for Page {
             height: 841.889764,
             background,
             background_name: None,
+            background_visible: true,
             layers: vec![Layer::default()],
         }
     }

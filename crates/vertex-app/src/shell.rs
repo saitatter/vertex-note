@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui::*;
-use gpui_component::{Theme, ThemeMode, WindowExt, notification::Notification};
+use gpui_component::{WindowExt, notification::Notification};
 use vertex_edit::{Arrange, Editor, EraserMode, Options, Recovery, Session, Tool};
 use vertex_geometry::ConstraintKind;
 use vertex_xopp::{Color, Page};
@@ -16,7 +16,7 @@ use crate::settings::{self, Settings};
 use crate::tiles::{Artist, Tiles};
 #[cfg(windows)]
 use crate::{canvas::Input, pen, touch};
-use crate::{commands, extensions, files, panels, reading, sound, typing};
+use crate::{commands, extensions, files, look, panels, reading, sound, typing};
 
 pub struct Shell {
     pub focus: FocusHandle,
@@ -115,6 +115,12 @@ impl Shell {
             })
             .detach();
         }
+        cx.observe_window_appearance(window, |shell, window, cx| {
+            if shell.settings.theme == settings::Theme::System {
+                look::apply_theme(settings::Theme::System, window, cx);
+            }
+        })
+        .detach();
         let this = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |shell, cx| shell.may_close(window, cx))
@@ -233,17 +239,21 @@ impl Shell {
         }
     }
 
-    pub fn apply_theme(theme: settings::Theme, window: &mut Window, cx: &mut App) {
-        match theme {
-            settings::Theme::System => Theme::sync_system_appearance(Some(window), cx),
-            settings::Theme::Light => Theme::change(ThemeMode::Light, Some(window), cx),
-            settings::Theme::Dark => Theme::change(ThemeMode::Dark, Some(window), cx),
-        }
+    pub fn use_theme(
+        &mut self,
+        theme: settings::Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.settings.theme = theme;
+        look::apply_theme(theme, window, cx);
+        self.save_settings();
+        window.refresh();
     }
 
     pub fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         language::select(self.settings.language.as_deref());
-        Self::apply_theme(self.settings.theme, window, cx);
+        look::apply_theme(self.settings.theme, window, cx);
         self._backups = Self::start_backups(self.settings.backup_interval, cx);
         self.bind_keys();
         self.save_settings();

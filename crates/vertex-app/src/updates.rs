@@ -5,12 +5,12 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use gpui::{Context, Window};
-use gpui_component::button::Button;
 use gpui_component::notification::Notification;
 use semver::Version;
 use serde::Deserialize;
 
 use crate::language::{tr, tr_with};
+use crate::look::new_button;
 use crate::shell::Shell;
 
 const LATEST: &str = "https://api.github.com/repos/saitatter/vertex-note/releases/latest";
@@ -65,7 +65,7 @@ impl Shell {
                     let message = tr_with("Version {} is available", version);
                     let news = Notification::info(message).autohide(false);
                     let news = news.action(|_, _, _| {
-                        let open = Button::new("release").label(tr("Show"));
+                        let open = new_button("release").label(tr("Show"));
                         open.on_click(|_, _, cx| cx.open_url(PAGES))
                     });
                     shell.notify_user(news, window, cx);
