@@ -138,6 +138,8 @@ pub struct Options {
     #[serde(with = "hex")]
     pub text_color: Color,
     pub pressure: bool,
+    /// Removes the steps from what was written with whole pixels.
+    pub smooth: bool,
     pub recognize: Recognize,
     pub snap_geometry: bool,
     pub snap_grid: bool,
@@ -166,6 +168,7 @@ impl Default for Options {
             font_size: 12.0,
             text_color: Color::BLACK,
             pressure: true,
+            smooth: true,
             recognize: Recognize::default(),
             snap_geometry: true,
             snap_grid: false,

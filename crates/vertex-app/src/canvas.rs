@@ -14,7 +14,7 @@ use crate::tiles::{View, to_sprite};
 const GAP: f32 = 16.0;
 const ZOOM_RANGE: std::ops::RangeInclusive<f32> = 0.1..=8.0;
 /// Page units (1/72 inch) to logical pixels (1/96 inch).
-const NATURAL_SIZE: f32 = 96.0 / 72.0;
+pub const NATURAL_SIZE: f32 = 96.0 / 72.0;
 /// Images of selections are not larger than this, in pixels.
 const MAX_SPRITE: f64 = 4096.0;
 pub const ACCENT: u32 = 0x2563eb;
@@ -575,7 +575,7 @@ impl Shell {
         self.clamp_scroll();
         let factor = self.view.factor;
         let unit = self.view.scale();
-        self.session.grab = f64::from(6.0 / unit);
+        self.session.grab = vertex_edit::GRAB / f64::from(unit);
         #[cfg(windows)]
         if let Some(pen) = &self.pen {
             let edges = [canvas.left(), canvas.top(), canvas.right(), canvas.bottom()];

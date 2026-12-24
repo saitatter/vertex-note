@@ -12,6 +12,7 @@ use vertex_render::TextRenderer;
 use vertex_xopp::{Audio, Color, Element, Geometry, Rect, Stroke, Text, Tool as InkTool};
 
 use crate::select::{Layers, frame, union};
+use crate::smooth::smooth;
 use crate::transform::{Freedom, Transform, corners, transformed};
 use crate::{
     Draft, Editor, EraserMode, Options, PageId, Position, Recognize, Selection, Tool, Word, cut,
@@ -21,6 +22,8 @@ use crate::{
 type Point = [f64; 2];
 
 /// Smaller strokes are not taken for shapes, in page units.
+/// Pixels.
+pub const GRAB: f64 = 6.0;
 const MIN_SHAPE: f64 = 40.0;
 /// How far the pointer snaps, in units of [`Session::grab`].
 const SNAP: f64 = 1.5;
@@ -129,7 +132,7 @@ pub struct Overlay {
 pub struct Session {
     pub editor: Editor,
     pub options: Options,
-    /// How close the pointer has to be to something, in page units.
+    /// How close the pointer has to be to something, in page units: the size of [`GRAB`] pixels.
     pub grab: f64,
     /// The recording that new elements are linked with, and when it started.
     pub recording: Option<(String, Instant)>,
@@ -172,7 +175,7 @@ impl Session {
         Self {
             editor,
             options,
-            grab: 6.0,
+            grab: GRAB,
             recording: None,
             tool,
             texts: None,
@@ -496,15 +499,23 @@ impl Session {
                 if let Some(points) = shape {
                     (stroke.points, stroke.widths) = (points, vec![]);
                 } else if wanted != Recognize::Shapes {
+                    self.smooth(&mut stroke);
                     let element = Arc::new(Element::Stroke(stroke));
                     self.remember_written(page, element.clone());
                     return self.editor.add(page, "Write", vec![element]);
                 }
             }
+            Tool::Pen | Tool::Highlighter => self.smooth(&mut stroke),
             _ => {}
         }
         self.editor
             .add(page, "Write", vec![Arc::new(Element::Stroke(stroke))]);
+    }
+
+    fn smooth(&self, stroke: &mut Stroke) {
+        if self.options.smooth {
+            smooth(stroke, self.grab / GRAB);
+        }
     }
 
     fn remember_written(&mut self, page: usize, element: Arc<Element>) {
