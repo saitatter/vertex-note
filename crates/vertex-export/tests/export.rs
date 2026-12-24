@@ -120,9 +120,48 @@ fn difference(a: &Bitmap, b: &Bitmap) -> f64 {
     pairs.map(|(a, b)| f64::from(a.abs_diff(*b))).sum::<f64>() / a.data().len() as f64
 }
 
+/// The edges of letters are never the same, and there are more of them the more text and the thinner the font. So pages
+/// full of text are compared with the smallest mistake that matters, which is being off by a pixel.
+fn looks_like(expected: &Bitmap, actual: &Bitmap) -> Result<(), String> {
+    let own = difference(expected, actual);
+    if own < 3.0 {
+        return Ok(());
+    }
+    let row = expected.width() as usize * 4;
+    let shifted = [4, row].into_iter().flat_map(|offset| {
+        let (a, b) = (expected.data(), actual.data());
+        let end = a.len() - offset;
+        [(&a[offset..], &b[..end]), (&a[..end], &b[offset..])]
+    });
+    let shifted = shifted.map(|(a, b)| {
+        let pairs = a.iter().zip(b);
+        pairs.map(|(a, b)| f64::from(a.abs_diff(*b))).sum::<f64>() / a.len() as f64
+    });
+    let shifted = shifted.fold(f64::MAX, f64::min);
+    if own < 0.6 * shifted {
+        return Ok(());
+    }
+    Err(format!("{own}, and {shifted} if moved by a pixel"))
+}
+
 fn draw(document: &Document, page: usize) -> Bitmap {
     let page = &document.pages[page];
     Renderer::new(document).page(page, 2.0).unwrap()
+}
+
+#[test]
+fn small_offsets_are_noticed() {
+    let path = test_file("benchmark/typed-text.xopp");
+    let document = vertex_xopp::load(&path).unwrap().document;
+    let mut moved = document.clone();
+    for element in &mut moved.pages[0].layers[0].elements {
+        if let Element::Text(text) = Arc::make_mut(element) {
+            text.x += 0.5;
+        }
+    }
+    let (page, moved) = (draw(&document, 0), draw(&moved, 0));
+    assert_eq!(looks_like(&page, &page), Ok(()));
+    assert!(looks_like(&page, &moved).is_err());
 }
 
 #[test]
@@ -175,8 +214,8 @@ fn check(path: &Path) -> bool {
     for page in pages.iter().take(3) {
         let mut shown = with_background(exported.clone(), &document.pages[*page]);
         shown.pages[0].background = Background::Pdf { page: *page };
-        let difference = difference(&draw(&document, *page), &draw(&shown, 0));
-        assert!(difference < 3.0, "{} {page}: {difference}", path.display());
+        let result = looks_like(&draw(&document, *page), &draw(&shown, 0));
+        assert_eq!(result, Ok(()), "{} {page}", path.display());
         let svg = svg(&document, *page).unwrap();
         assert!(svg.starts_with("<?xml") && svg.ends_with("</svg>\n"));
     }
