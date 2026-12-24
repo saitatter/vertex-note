@@ -1,2 +1,4 @@
 # Line ending conversion would damage these files
 *.pdf binary
+# Checked out like this on Windows as well, to be run in WSL
+packaging/**/*.sh text eol=lf

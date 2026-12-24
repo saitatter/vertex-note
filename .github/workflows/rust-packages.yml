@@ -1,0 +1,92 @@
+name: Rust packages
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'packaging/**'
+      - 'crates/vertex-app/Cargo.toml'
+      - 'crates/vertex-app/build.rs'
+      - 'crates/vertex-app/vertex-note.rc'
+      - '.github/workflows/rust-packages.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        # An old Ubuntu, as programs need at least the libraries they were built with
+        runner: [ windows-2022, ubuntu-22.04, macos-14 ]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y dpkg-dev libasound2-dev libfontconfig-dev libwayland-dev
+          libx11-xcb-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev xvfb
+      - run: cargo build --release --locked -p vertex-app
+
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis --no-progress -y }
+          ./packaging/windows/build.ps1
+      - name: Install, start, and uninstall on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Get-Item target/packages/*-setup.exe
+          Start-Process $setup /S -Wait
+          $folder = "$env:LOCALAPPDATA\Programs\VertexNote Preview"
+          $command = (Get-Item "HKCU:\Software\Classes\VertexNotePreview.Document\shell\open\command").GetValue("")
+          if ($command -ne "`"$folder\vertex-note.exe`" `"%1`"") { throw "wrong command: $command" }
+          $env:VERTEXNOTE_HOME = "$env:RUNNER_TEMP\home"
+          $program = Start-Process "$folder\vertex-note.exe" -PassThru
+          Start-Sleep 5
+          # There may be no graphics on the runner, so this is only for information
+          if ($program.HasExited) { Write-Warning "it ended with $($program.ExitCode)" } else { $program.Kill(); $program.WaitForExit() }
+          # Without this option, a copy of it would do the work in the background
+          Start-Process "$folder\uninstall.exe" "/S _?=$folder" -Wait
+          if (Test-Path "$folder\vertex-note.exe") { throw "the program is still there" }
+          if (Test-Path "HKCU:\Software\Classes\VertexNotePreview.Document") { throw "the type is still there" }
+
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: ./packaging/linux/build.sh
+      - name: Install and start on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./target/packages/*.deb
+          export VERTEXNOTE_HOME="$RUNNER_TEMP/home"
+          # It has to be running still when the time is over
+          status=0
+          timeout 10 xvfb-run -a vertex-note-preview || status=$?
+          test "$status" -eq 124
+
+      - name: Package for macOS
+        if: runner.os == 'macOS'
+        run: ./packaging/macos/build.sh
+      - name: Start on macOS
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -quiet -mountpoint "$RUNNER_TEMP/image" target/packages/*.dmg
+          VERTEXNOTE_HOME="$RUNNER_TEMP/home" \
+            "$RUNNER_TEMP/image/VertexNote Preview.app/Contents/MacOS/vertex-note" & program=$!
+          sleep 8
+          kill "$program"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vertex-note-preview-${{ runner.os }}
+          path: target/packages
+          compression-level: 0
+          if-no-files-found: error
