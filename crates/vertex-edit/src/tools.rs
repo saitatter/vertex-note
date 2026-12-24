@@ -80,6 +80,17 @@ pub enum EraserMode {
     Whiteout,
 }
 
+/// What the shape recognizer looks for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Recognize {
+    /// Large shapes, and text from everything else.
+    #[default]
+    Everything,
+    Shapes,
+    Text,
+}
+
 mod hex {
     use serde::{Deserialize, Deserializer, Serializer, de::Error};
     use vertex_xopp::Color;
@@ -127,6 +138,7 @@ pub struct Options {
     #[serde(with = "hex")]
     pub text_color: Color,
     pub pressure: bool,
+    pub recognize: Recognize,
     pub snap_geometry: bool,
     pub snap_grid: bool,
     pub grid: f64,
@@ -154,6 +166,7 @@ impl Default for Options {
             font_size: 12.0,
             text_color: Color::BLACK,
             pressure: true,
+            recognize: Recognize::default(),
             snap_geometry: true,
             snap_grid: false,
             grid: 14.173_228,

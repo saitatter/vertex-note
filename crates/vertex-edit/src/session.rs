@@ -14,7 +14,8 @@ use vertex_xopp::{Audio, Color, Element, Geometry, Rect, Stroke, Text, Tool as I
 use crate::select::{Layers, frame, union};
 use crate::transform::{Freedom, Transform, corners, transformed};
 use crate::{
-    Draft, Editor, EraserMode, Options, PageId, Position, Selection, Tool, cut, recognize, shape,
+    Draft, Editor, EraserMode, Options, PageId, Position, Recognize, Selection, Tool, Word, cut,
+    handwriting, recognize, shape,
 };
 
 type Point = [f64; 2];
@@ -142,6 +143,8 @@ pub struct Session {
     index: Option<((PageId, u64), SnapIndex)>,
     /// Strokes of the laser pointer that are still visible.
     vanishing: Vec<(PageId, Stroke, Instant)>,
+    /// Strokes that may be handwriting, and were not read yet.
+    written: Option<Selection>,
 }
 
 fn vec2([x, y]: Point) -> Vec2 {
@@ -180,6 +183,7 @@ impl Session {
             snap: None,
             index: None,
             vanishing: vec![],
+            written: None,
         }
     }
 
@@ -485,14 +489,77 @@ impl Session {
                 return;
             }
             Tool::Recognizer => {
-                if let Some(points) = recognize(&stroke.points, MIN_SHAPE) {
+                let wanted = self.options.recognize;
+                let shape = (wanted != Recognize::Text)
+                    .then(|| recognize(&stroke.points, MIN_SHAPE))
+                    .flatten();
+                if let Some(points) = shape {
                     (stroke.points, stroke.widths) = (points, vec![]);
+                } else if wanted != Recognize::Shapes {
+                    let element = Arc::new(Element::Stroke(stroke));
+                    self.remember_written(page, element.clone());
+                    return self.editor.add(page, "Write", vec![element]);
                 }
             }
             _ => {}
         }
         self.editor
             .add(page, "Write", vec![Arc::new(Element::Stroke(stroke))]);
+    }
+
+    fn remember_written(&mut self, page: usize, element: Arc<Element>) {
+        let Some(id) = self.editor.ids().get(page).copied() else {
+            return;
+        };
+        let written = self.written.take().filter(|written| written.page == id);
+        let mut written = written.unwrap_or(Selection {
+            page: id,
+            elements: vec![],
+        });
+        written.elements.push(element);
+        self.written = Some(written);
+    }
+
+    /// What was written with the recognizer since the last time, and is still there.
+    pub fn take_written(&mut self) -> Option<Selection> {
+        let Selection { page, mut elements } = self.written.take()?;
+        elements.retain(|element| {
+            let elements = vec![element.clone()];
+            self.editor.is_valid(&Selection { page, elements })
+        });
+        (!elements.is_empty()).then_some(Selection { page, elements })
+    }
+
+    /// Replaces strokes by the words that were read from them. Undoing brings them back.
+    pub fn replace_written(&mut self, written: &Selection, words: &[Word]) -> Option<Selection> {
+        let page = self.editor.index_of(written.page)?;
+        if !self.editor.is_valid(written) {
+            return None;
+        }
+        let renderer = self.texts.get_or_insert_with(TextRenderer::new);
+        let texts = handwriting::texts(words, &written.elements, &self.options.font, renderer);
+        if texts.is_empty() {
+            return None;
+        }
+        let read = words.iter().flat_map(|word| &word.strokes);
+        let read = read.filter_map(|index| written.elements.get(*index).cloned());
+        let read = Selection {
+            page: written.page,
+            elements: read.collect(),
+        };
+        let texts: Vec<_> = texts
+            .into_iter()
+            .map(|t| Arc::new(Element::Text(t)))
+            .collect();
+        self.editor.begin_group();
+        self.editor.add(page, "Convert to text", texts.clone());
+        self.editor.delete_as("Convert to text", &read);
+        self.editor.end_group();
+        self.forget_missing();
+        Some(Selection {
+            page: written.page,
+            elements: texts,
+        })
     }
 
     /// Strokes of the laser pointer, and how visible they still are.
@@ -1762,10 +1829,72 @@ mod tests {
             .map(|(sin, cos)| [300.0 + 60.0 * cos, 600.0 + 58.0 * sin])
             .collect();
         draw(&mut session, &circle);
+        assert!(session.take_written().is_none());
         let recognized = points(&session, 3);
         assert_eq!(recognized.first(), recognized.last());
         for [x, y] in recognized {
             assert!(((x - 300.0).hypot(y - 600.0) - 59.0).abs() < 1.0);
+        }
+    }
+
+    #[test]
+    fn handwriting_becomes_text_that_can_be_undone() {
+        let mut session = session(Tool::Recognizer);
+        let word = |text: &str, strokes: &[usize]| Word {
+            text: text.to_owned(),
+            strokes: strokes.to_vec(),
+        };
+        let write = |session: &mut Session, x: f64| {
+            draw(session, &[[x, 100.0], [x + 6.0, 101.0], [x + 2.0, 114.4]]);
+        };
+        write(&mut session, 100.0);
+        write(&mut session, 112.0);
+        write(&mut session, 200.0);
+        let written = session.take_written().unwrap();
+        assert_eq!(written.elements.len(), 3);
+        assert!(session.take_written().is_none());
+        // The last stroke was not read, so it stays.
+        let texts = session.replace_written(&written, &[word("77", &[0, 1])]);
+        assert_eq!(texts.unwrap().elements.len(), 1);
+        let elements = &session.editor.pages()[0].layers[0].elements;
+        let kinds = elements.iter().map(|element| match &**element {
+            Element::Text(text) => text.text.as_str(),
+            _ => "stroke",
+        });
+        assert!(kinds.eq(["stroke", "77"]));
+        // The strokes are gone, so they are not read again.
+        assert!(
+            session
+                .replace_written(&written, &[word("77", &[0, 1])])
+                .is_none()
+        );
+        session.undo();
+        assert_eq!(
+            session.editor.pages()[0].layers[0].elements,
+            written.elements
+        );
+
+        write(&mut session, 300.0);
+        session.undo();
+        assert!(session.take_written().is_none());
+    }
+
+    #[test]
+    fn only_wanted_things_are_recognized() {
+        let line = [[100.0, 300.0], [150.0, 301.0], [200.0, 300.0]];
+        for (wanted, is_shape) in [
+            (Recognize::Everything, true),
+            (Recognize::Shapes, true),
+            (Recognize::Text, false),
+        ] {
+            let mut session = session(Tool::Recognizer);
+            session.options.recognize = wanted;
+            draw(&mut session, &line);
+            assert_eq!(points(&session, 0).len() == 2, is_shape, "{wanted:?}");
+            assert_eq!(session.take_written().is_none(), is_shape);
+            draw(&mut session, &[[10.0, 10.0], [15.0, 11.0], [12.0, 20.0]]);
+            let is_text = wanted != Recognize::Shapes;
+            assert_eq!(session.take_written().is_some(), is_text, "{wanted:?}");
         }
     }
 
