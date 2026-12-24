@@ -67,6 +67,31 @@ TEST(VertexNoteGeometryConstraintSolver, appliesParallelAndPerpendicularEdgeCons
     EXPECT_DOUBLE_EQ(object.vertex(d)->position.x, 1.0);
 }
 
+TEST(VertexNoteGeometryConstraintSolver, parallelAndPerpendicularDoNotTurnEdgesAround) {
+    for (const auto kind: {ConstraintKind::Parallel, ConstraintKind::Perpendicular}) {
+        GeometryObject object(42);
+        auto a = object.addVertex(Vec2{0.0, 0.0});
+        auto b = object.addVertex(Vec2{4.0, 0.0});
+        auto c = object.addVertex(Vec2{5.0, 5.0});
+        // To the left and downwards, against the directions of both constraints.
+        auto d = object.addVertex(kind == ConstraintKind::Parallel ? Vec2{2.0, 5.5} : Vec2{5.5, 2.0});
+        auto first = object.addLine(a, b);
+        auto second = object.addLine(c, d);
+        object.addConstraint(kind, {}, {first, second});
+
+        GeometryConstraintSolver solver;
+        EXPECT_TRUE(solver.apply(object).changed);
+        const auto position = object.vertex(d)->position;
+        if (kind == ConstraintKind::Parallel) {
+            EXPECT_LT(position.x, 2.5);
+            EXPECT_DOUBLE_EQ(position.y, 5.0);
+        } else {
+            EXPECT_DOUBLE_EQ(position.x, 5.0);
+            EXPECT_LT(position.y, 2.5);
+        }
+    }
+}
+
 TEST(VertexNoteGeometryConstraintSolver, iteratesChainedConstraintsUntilStable) {
     GeometryObject object(42);
     auto a = object.addVertex(Vec2{0.0, 0.0});

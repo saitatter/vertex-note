@@ -74,6 +74,15 @@ auto alignEdgeToDirection(geom::GeometryObject& object, geom::EdgeId edgeId, geo
                        geom::Vec2{start->position.x + direction.x * length, start->position.y + direction.y * length});
 }
 
+/// Of both ways along a line, the one the edge has already, so that it does not turn around.
+auto closestDirection(const geom::GeometryObject& object, geom::EdgeId edgeId, geom::Vec2 direction) -> geom::Vec2 {
+    const auto current = edgeDirection(object, edgeId);
+    if (current && current->x * direction.x + current->y * direction.y < 0.0) {
+        return {-direction.x, -direction.y};
+    }
+    return direction;
+}
+
 auto normalizeDirection(geom::Vec2 direction) -> std::optional<geom::Vec2> {
     const double length = std::hypot(direction.x, direction.y);
     if (length <= EPSILON) {
@@ -339,7 +348,8 @@ auto GeometryConstraintSolver::applyParallel(geom::GeometryObject& object, const
     if (!direction) {
         return false;
     }
-    return alignEdgeToDirection(object, constraint.edges[1], *direction);
+    const auto target = constraint.edges[1];
+    return alignEdgeToDirection(object, target, closestDirection(object, target, *direction));
 }
 
 auto GeometryConstraintSolver::applyPerpendicular(geom::GeometryObject& object,
@@ -351,7 +361,9 @@ auto GeometryConstraintSolver::applyPerpendicular(geom::GeometryObject& object,
     if (!direction) {
         return false;
     }
-    return alignEdgeToDirection(object, constraint.edges[1], geom::Vec2{-direction->y, direction->x});
+    const auto target = constraint.edges[1];
+    return alignEdgeToDirection(object, target,
+                                closestDirection(object, target, geom::Vec2{-direction->y, direction->x}));
 }
 
 auto GeometryConstraintSolver::applyEqualLength(geom::GeometryObject& object,
