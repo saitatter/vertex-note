@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Everything the user can do that has a name. Menus, toolbar, and shortcuts refer to these.
 
+use std::collections::{BTreeMap, HashMap};
+
 use gpui::{Context, Keystroke, OperatingSystem, SharedString, Window};
 use gpui_kit_assets::IconName as Icon;
 use vertex_edit::{Arrange, EraserMode, Side, Tool};
@@ -389,6 +391,24 @@ pub fn normalized(key: &Keystroke) -> String {
 }
 
 /// Keys that also write text are only for the pages, not for text fields.
+/// Commands by their normalized keys. Later ones count more, and what the user decided counts most.
+pub fn bindings<'a>(
+    commands: impl Iterator<Item = (&'a str, &'a str)>,
+    changed: &BTreeMap<String, String>,
+) -> HashMap<String, String> {
+    let mut bound = HashMap::new();
+    let mut bind = |id: &str, description: &str| {
+        for key in keys(description).filter_map(|key| keystroke(&key)) {
+            bound.insert(normalized(&key), id.to_owned());
+        }
+    };
+    for (id, standard) in commands.filter(|(id, _)| !changed.contains_key(*id)) {
+        bind(id, standard);
+    }
+    changed.iter().for_each(|(id, keys)| bind(id, keys));
+    bound
+}
+
 pub fn is_plain(key: &str) -> bool {
     let special = ["ctrl-", "cmd-", "alt-", "super-"];
     let function = key.len() > 1 && key.starts_with('f') && key[1..].parse::<u8>().is_ok();
@@ -507,6 +527,17 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn decisions_of_the_user_count_most() {
+        let commands = [("a", "f2 f3"), ("b", "f4"), ("c", "f4")];
+        let changed = [("a", "f4"), ("b", "")].map(|(id, keys)| (id.to_owned(), keys.to_owned()));
+        let bound = bindings(commands.into_iter(), &changed.into_iter().collect());
+        assert_eq!(bound.get("f4").map(String::as_str), Some("a"));
+        assert_eq!(bound.len(), 1);
+        let bound = bindings(commands.into_iter(), &BTreeMap::new());
+        assert_eq!(bound.get("f4").map(String::as_str), Some("c"));
+    }
+
     fn shortcuts_are_unique_and_valid() {
         let mut used = HashSet::new();
         for command in COMMANDS {

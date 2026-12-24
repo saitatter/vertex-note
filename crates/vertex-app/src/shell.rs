@@ -223,29 +223,13 @@ impl Shell {
     }
 
     pub fn bind_keys(&mut self) {
-        self.keys.clear();
-        // Those of the application count more, unless the user decided otherwise.
-        let commands = self.plugin_commands();
-        let commands = commands.map(|(id, command)| (id, command.keys.clone()));
-        let commands: Vec<_> = commands.collect();
-        for (id, keys) in &commands {
-            self.bind(id, keys);
-        }
-        for command in commands::COMMANDS {
-            let changed = self.settings.keys.get(command.id).cloned();
-            self.bind(command.id, &changed.unwrap_or(command.keys.to_owned()));
-        }
-        for (id, _) in commands {
-            if let Some(keys) = self.settings.keys.get(&id).cloned() {
-                self.bind(&id, &keys);
-            }
-        }
-    }
-
-    fn bind(&mut self, id: &str, keys: &str) {
-        for key in commands::keys(keys).filter_map(|key| commands::keystroke(&key)) {
-            self.keys.insert(commands::normalized(&key), id.to_owned());
-        }
+        let plugins = self.plugin_commands();
+        let plugins: Vec<_> = plugins.map(|(id, c)| (id, c.keys.clone())).collect();
+        let plugins = plugins
+            .iter()
+            .map(|(id, keys)| (id.as_str(), keys.as_str()));
+        let own = commands::COMMANDS.iter().map(|c| (c.id, c.keys));
+        self.keys = commands::bindings(plugins.chain(own), &self.settings.keys);
     }
 
     /// Text fields get their keys first, and only pass on what they do not use.
