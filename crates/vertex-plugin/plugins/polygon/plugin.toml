@@ -1,0 +1,5 @@
+name = "Regular polygon"
+api = 1
+version = "1.0"
+author = "VertexNote"
+description = "Adds a regular polygon as editable geometry."

@@ -1,0 +1,22 @@
+[package]
+name = "vertex-plugin"
+description = "Runs plugins for VertexNote in a sandbox"
+license = "AGPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+vertex-edit.workspace = true
+vertex-geometry.workspace = true
+vertex-render.workspace = true
+vertex-xopp.workspace = true
+mlua = { version = "0.12", features = ["luau", "send", "serde"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+toml = "1"
+
+[lints]
+workspace = true

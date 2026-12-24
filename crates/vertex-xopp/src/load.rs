@@ -730,10 +730,10 @@ fn parse_dashes(style: &str) -> Vec<f64> {
 macro_rules! names {
     ($type:ty { $($variant:ident = $name:literal),* $(,)? }) => {
         impl $type {
-            pub(crate) fn from_name(name: &str) -> Self {
+            pub fn from_name(name: &str) -> Self {
                 match name { $($name => Self::$variant,)* _ => Self::default() }
             }
-            pub(crate) fn name(self) -> &'static str {
+            pub fn name(self) -> &'static str {
                 match self { $(Self::$variant => $name),* }
             }
         }

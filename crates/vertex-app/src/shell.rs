@@ -14,7 +14,7 @@ use crate::canvas::{Input, Viewport};
 use crate::language::{self, tr};
 use crate::settings::{self, Settings};
 use crate::tiles::{Artist, Tiles};
-use crate::{commands, files, panels, pen, reading, sound, touch, typing};
+use crate::{commands, extensions, files, panels, pen, reading, sound, touch, typing};
 
 pub struct Shell {
     pub focus: FocusHandle,
@@ -28,6 +28,7 @@ pub struct Shell {
     pub panels: panels::Panels,
     pub reading: reading::Reading,
     pub sound: sound::Sound,
+    pub extensions: extensions::Extensions,
     /// The formula that LaTeX works on.
     pub translating: Option<Task<()>>,
     pub typing: Option<typing::Field>,
@@ -36,7 +37,7 @@ pub struct Shell {
     pub recovery: Option<Recovery>,
     pub writing: files::Writing,
     /// Commands by their shortcuts.
-    keys: HashMap<String, &'static str>,
+    keys: HashMap<String, String>,
     touches: touch::Touches,
     /// The finger that writes.
     writing_finger: Option<u32>,
@@ -67,6 +68,7 @@ impl Shell {
             panels: panels::Panels::new(&settings, window, cx),
             reading: reading::Reading::default(),
             sound: sound::Sound::default(),
+            extensions: extensions::Extensions::default(),
             translating: None,
             typing: None,
             cursor: CursorStyle::Crosshair,
@@ -106,6 +108,7 @@ impl Shell {
         });
         // Notifications can only be shown once the window has its content.
         cx.defer_in(window, move |shell, window, cx| {
+            shell.load_plugins(window, cx);
             if let Some(problem) = problem {
                 let message = tr("The settings cannot be read and were reset");
                 shell.show_error(format!("{message}\n{problem}"), window, cx);
@@ -219,15 +222,29 @@ impl Shell {
         window.refresh();
     }
 
-    fn bind_keys(&mut self) {
+    pub fn bind_keys(&mut self) {
         self.keys.clear();
+        // Those of the application count more, unless the user decided otherwise.
+        let commands = self.plugin_commands();
+        let commands = commands.map(|(id, command)| (id, command.keys.clone()));
+        let commands: Vec<_> = commands.collect();
+        for (id, keys) in &commands {
+            self.bind(id, keys);
+        }
         for command in commands::COMMANDS {
-            let changed = self.settings.keys.get(command.id);
-            let description = changed.map_or(command.keys, String::as_str);
-            let keys = commands::keys(description);
-            for key in keys.filter_map(|key| commands::keystroke(&key)) {
-                self.keys.insert(commands::normalized(&key), command.id);
+            let changed = self.settings.keys.get(command.id).cloned();
+            self.bind(command.id, &changed.unwrap_or(command.keys.to_owned()));
+        }
+        for (id, _) in commands {
+            if let Some(keys) = self.settings.keys.get(&id).cloned() {
+                self.bind(&id, &keys);
             }
+        }
+    }
+
+    fn bind(&mut self, id: &str, keys: &str) {
+        for key in commands::keys(keys).filter_map(|key| commands::keystroke(&key)) {
+            self.keys.insert(commands::normalized(&key), id.to_owned());
         }
     }
 
@@ -256,11 +273,11 @@ impl Shell {
             return cx.stop_propagation();
         }
         let key = commands::normalized(&event.keystroke);
-        let Some(id) = self.keys.get(&key).copied() else {
+        let Some(id) = self.keys.get(&key).cloned() else {
             return;
         };
         if on_pages || !(commands::is_plain(&key) || id.starts_with("edit.")) {
-            self.run(id, window, cx);
+            self.run(&id, window, cx);
             cx.stop_propagation();
         }
     }

@@ -84,7 +84,7 @@ pub fn number(input: &Entity<InputState>, cx: &App) -> Option<f64> {
 }
 
 impl Shell {
-    fn input(
+    pub fn input(
         value: impl Into<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,

@@ -1,0 +1,5 @@
+name = "Align"
+api = 1
+version = "1.0"
+author = "VertexNote"
+description = "Aligns and distributes the selected elements."

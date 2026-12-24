@@ -158,6 +158,8 @@ pub static COMMANDS: &[Command] = commands![
     "audio.back", "Back by five seconds", None, "", |s, _, cx| s.skip(false, cx);
     "audio.forward", "Forward by five seconds", None, "", |s, _, cx| s.skip(true, cx);
 
+    "plugins.manage", "Manage plugins", Some(Icon::Puzzle), "", |s, w, cx| s.manage_plugins(w, cx);
+
     "help.about", "About VertexNote", None, "", |s, w, cx| s.show_about(w, cx);
 ];
 
@@ -321,6 +323,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "audio.forward",
         ],
     ),
+    ("Plugins", &["plugins.manage"]),
     ("Help", &["help.about"]),
 ];
 
@@ -426,6 +429,8 @@ impl Shell {
     pub fn run(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(command) = find(id) {
             (command.run)(self, window, cx);
+        } else {
+            self.run_plugin(id, window, cx);
         }
     }
 

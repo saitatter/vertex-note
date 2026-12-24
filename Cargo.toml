@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 vertex-geometry = { path = "crates/vertex-geometry" }
 vertex-xopp = { path = "crates/vertex-xopp" }
+vertex-plugin = { path = "crates/vertex-plugin" }
 vertex-render = { path = "crates/vertex-render" }
 vertex-audio = { path = "crates/vertex-audio" }
 vertex-edit = { path = "crates/vertex-edit" }

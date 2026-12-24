@@ -19,6 +19,7 @@ use vertex_xopp::Color;
 
 use crate::canvas::opaque;
 use crate::commands::{self, MENUS};
+use crate::extensions;
 use crate::language::{tr, tr_with};
 use crate::settings::Settings;
 use crate::shell::Shell;
@@ -204,6 +205,11 @@ impl Shell {
                         let shell = shell.clone();
                         menu = menu.submenu(tr(name), window, cx, move |menu, _, cx| {
                             let ids = ids.iter();
+                            let menu = if *name == "Plugins" {
+                                extensions::menu(menu, &shell, cx)
+                            } else {
+                                menu
+                            };
                             ids.fold(menu, |menu, id| entry(menu, id, &shell, cx))
                         });
                     }
@@ -234,6 +240,17 @@ impl Shell {
         let (bar, border) = (theme.secondary, theme.border);
         let separator = || div().w(px(1.0)).h(px(20.0)).mx_1().bg(border);
         let tools = self.settings.toolbar.iter().map(|id| {
+            let mut plugins = self.plugin_commands();
+            if let Some((own, command)) = plugins.find(|(own, _)| own == id) {
+                let button = Button::new(own.clone()).ghost().small();
+                let run = move |shell: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                    shell.run(&own, window, cx);
+                };
+                return button
+                    .label(command.label.clone())
+                    .on_click(cx.listener(move |shell, _, window, cx| run(shell, window, cx)))
+                    .into_any_element();
+            }
             let Some(command) = commands::find(id) else {
                 return separator().into_any_element();
             };

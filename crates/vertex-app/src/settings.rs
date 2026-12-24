@@ -107,6 +107,10 @@ pub fn recovery_directory() -> Option<PathBuf> {
     Some(directory(dirs::data_local_dir)?.join("recovery"))
 }
 
+pub fn plugin_directory() -> Option<PathBuf> {
+    Some(config_directory()?.join("plugins"))
+}
+
 pub fn recordings_directory() -> Option<PathBuf> {
     Some(directory(dirs::data_local_dir)?.join("audio"))
 }

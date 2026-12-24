@@ -14,6 +14,7 @@ documents can be opened in either of them at any time.
 | `vertex-edit` | Undo history, tools, and selections | `vertex-render` |
 | `vertex-export` | Writes pages as PDF, SVG, and PNG | `vertex-render` |
 | `vertex-audio` | Records and plays sound | nothing |
+| `vertex-plugin` | Runs plugins in a sandbox | `vertex-edit` |
 | `vertex-app` | GPUI window | all of the above |
 
 Only `vertex-app` knows about GPUI. This is deliberate: the API of GPUI is not stable yet, and
@@ -64,6 +65,7 @@ Works:
 - Export of chosen pages as PDF, PNG, and SVG.
 - Audio: recording to Ogg Vorbis, and playing from the moment when an element was written.
 - Formulas through an installed LaTeX, with the template of the C++ version; `latex_template` in the settings replaces it.
+- [Plugins](plugins.md) in a sandbox, with an interface of their own.
 - Settings, shortcuts, and a toolbar that can be changed; English and Romanian.
 
 Known gaps in what exists:
@@ -77,8 +79,7 @@ Known gaps in what exists:
 
 The C++ code only receives fixes in the meantime.
 
-1. **Rest of the feature set:** plugins.
-2. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
+1. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
 
 Not verified yet, as it needs hardware or an installation: recording from a real microphone in the port, real pens and touch screens in both applications, the Windows installer with
 its file association, the macOS bundle, and the GPUI application on Linux and macOS.

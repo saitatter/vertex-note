@@ -6,6 +6,7 @@ mod canvas;
 mod commands;
 mod dialogs;
 mod export;
+mod extensions;
 mod files;
 mod language;
 mod latex;
