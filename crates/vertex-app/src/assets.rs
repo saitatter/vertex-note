@@ -9,6 +9,10 @@ gpui_kit_assets::icon_assets!(
     Extra,
     [
         ArrowDownToLine,
+        ArrowLeft,
+        ArrowLeftToLine,
+        ArrowRight,
+        ArrowRightToLine,
         ArrowUpRight,
         ArrowUpToLine,
         Axis3d,
@@ -31,6 +35,7 @@ gpui_kit_assets::icon_assets!(
         FilePlus,
         FileText,
         FolderOpen,
+        Fullscreen,
         Grid3x3,
         Hand,
         Highlighter,
@@ -82,6 +87,9 @@ pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
+        if let Some(picture) = crate::pictures::load(path) {
+            return Ok(Some(Cow::Borrowed(picture)));
+        }
         match Extra.load(path)? {
             Some(icon) => Ok(Some(icon)),
             None => gpui_kit_assets::Assets.load(path),

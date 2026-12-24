@@ -71,7 +71,9 @@ Works:
 - Audio: recording to Ogg Vorbis, and playing from the moment when an element was written.
 - Formulas through an installed LaTeX, with the template of the C++ version; `latex_template` in the settings replaces it.
 - [Plugins](plugins.md) in a sandbox, with an interface of their own.
-- Settings; shortcuts and a toolbar that can be changed in a dialog; English and Romanian.
+- Menus, toolbar, and the bar below the pages are arranged like in the C++ version and use its colored icons. The
+  workspaces for writing, geometry, and 3D have toolbars of their own.
+- Settings; shortcuts and toolbars that can be changed in a dialog; English and Romanian.
 
 Known gaps in what exists:
 
@@ -79,7 +81,7 @@ Known gaps in what exists:
   unless only text is wanted.
 - Text uses the line height of `cosmic-text`, not of Pango, so long texts are slightly off.
 - SVG files contain PDF backgrounds and formulas as images. There is no printing; export a PDF instead.
-- There are no page templates (`.xopt`).
+- There are no page templates (`.xopt`), and no setsquare and compass.
 - Geometry only merges with what it touches if both have the same color and width.
 - Pens were only tested on Windows, and with injected input rather than real hardware.
 

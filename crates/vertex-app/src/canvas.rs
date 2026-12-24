@@ -211,6 +211,18 @@ impl Shell {
         self.show_page(page, cx);
     }
 
+    /// Skips empty pages.
+    pub fn show_next_annotated(&mut self, cx: &mut Context<Self>) {
+        let pages = self.session.editor.pages().iter().enumerate();
+        let mut later = pages.skip(self.current_page() + 1);
+        let found = later.find(|(_, page)| page.layers.iter().any(|l| !l.elements.is_empty()));
+        match found.map(|(index, _)| index) {
+            Some(index) => self.show_page(index, cx),
+            None => self.status = crate::language::tr("No later page has content"),
+        }
+        cx.notify();
+    }
+
     /// Makes sure that a change can be seen.
     pub fn reveal(&mut self, page: Option<PageId>, cx: &mut Context<Self>) {
         let index = page.and_then(|page| self.session.editor.index_of(page));

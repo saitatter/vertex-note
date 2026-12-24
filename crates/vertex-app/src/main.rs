@@ -15,6 +15,7 @@ mod latex;
 mod panels;
 #[cfg(windows)]
 mod pen;
+mod pictures;
 mod reading;
 mod settings;
 mod shell;
@@ -22,6 +23,7 @@ mod sound;
 #[cfg(any(test, not(windows)))]
 mod stylus;
 mod tiles;
+mod toolbar;
 #[cfg(windows)]
 mod touch;
 mod typing;

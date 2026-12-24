@@ -418,6 +418,10 @@ impl Shell {
     pub fn use_tool(&mut self, tool: Tool, cx: &mut Context<Self>) {
         self.finish_typing(cx);
         self.session.set_tool(tool);
+        let id = commands::of_tool(tool);
+        if let Some(family) = crate::toolbar::family_of(id) {
+            self.panels.last.insert(family, id);
+        }
         self.panels.outdated = true;
         cx.notify();
     }
@@ -655,7 +659,8 @@ impl Render for Shell {
             .on_drop(cx.listener(|shell, paths: &ExternalPaths, window, cx| {
                 shell.drop_files(paths.paths().to_vec(), window, cx);
             }))
-            .child(self.toolbar(window, cx))
+            .child(self.menu_bar(cx))
+            .child(self.toolbar(cx))
             .child(
                 div()
                     .flex()
@@ -675,6 +680,7 @@ impl Render for Shell {
                     )
                     .children(inspector),
             )
+            .child(self.footer(cx))
             .child(self.status_bar(cx))
     }
 }

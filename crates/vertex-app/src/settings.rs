@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use vertex_edit::{Options, Tool};
 
+use crate::toolbar::Workspace;
+
 /// Overrides where settings and backups are, for tests and portable installations.
 const HOME: &str = "VERTEXNOTE_HOME";
 const RECENT: usize = 12;
@@ -48,8 +50,9 @@ pub struct Settings {
     pub sidebar: bool,
     /// Colors of the toolbar.
     pub palette: Vec<String>,
-    /// Ids of commands; `|` separates groups.
-    pub toolbar: Vec<String>,
+    pub workspace: Workspace,
+    /// Toolbars that the user changed: ids of commands and parts, `|` between groups, `/` between rows.
+    pub toolbars: BTreeMap<Workspace, Vec<String>>,
     /// Shortcuts that replace the ones of the commands.
     pub keys: BTreeMap<String, String>,
     /// Where recordings are written to, unless the standard folder is used.
@@ -68,7 +71,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let palette = [
-            "#000000", "#3333cc", "#ff0000", "#008000", "#ff8000", "#ffff00",
+            "#000000", "#007a2f", "#00a0a0", "#2940d0", "#5d5d5d", "#c30010", "#c80096", "#ff8c00",
+            "#ffcc00", "#6339c8", "#ffffff",
         ];
         Self {
             language: None,
@@ -79,7 +83,8 @@ impl Default for Settings {
             columns: 1,
             sidebar: true,
             palette: palette.map(str::to_owned).to_vec(),
-            toolbar: crate::commands::TOOLBAR.map(str::to_owned).to_vec(),
+            workspace: Workspace::Write,
+            toolbars: BTreeMap::new(),
             keys: BTreeMap::new(),
             recordings: None,
             latex: "pdflatex -halt-on-error -interaction=nonstopmode -no-shell-escape {}".into(),
@@ -140,6 +145,21 @@ impl Settings {
                 let reason = format!("{error}\n{}", kept.display());
                 (Self::default(), Some(reason))
             }
+        }
+    }
+
+    pub fn toolbar(&self) -> Vec<String> {
+        let standard = || self.workspace.standard().iter().map(|id| (*id).to_owned());
+        let changed = self.toolbars.get(&self.workspace).cloned();
+        changed.unwrap_or_else(|| standard().collect())
+    }
+
+    pub fn set_toolbar(&mut self, toolbar: Vec<String>) {
+        // A standard that changes later has to be seen.
+        if toolbar == self.workspace.standard() {
+            self.toolbars.remove(&self.workspace);
+        } else {
+            self.toolbars.insert(self.workspace, toolbar);
         }
     }
 

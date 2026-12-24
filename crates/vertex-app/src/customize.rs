@@ -10,18 +10,18 @@ use gpui_component::checkbox::Checkbox;
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{ActiveTheme, Disableable, Sizable};
 
-use crate::commands::{self, COMMANDS, TOOLBAR};
+use crate::commands::{self, COMMANDS};
 use crate::language::{tr, tr_with};
-use crate::panels::shortcut;
 use crate::shell::Shell;
-
-const SEPARATOR: &str = "|";
+use crate::toolbar::{self, ROW, SEPARATOR, shortcut};
 
 #[derive(Clone, Debug)]
 struct Entry {
     id: String,
     label: SharedString,
     standard: String,
+    /// Whether it can have a shortcut.
+    is_command: bool,
 }
 
 /// What is being changed, without anything of the window.
@@ -31,6 +31,8 @@ struct Draft {
     /// Only what differs from the standard, like in the settings.
     keys: BTreeMap<String, String>,
     toolbar: Vec<String>,
+    /// The toolbar unless it is changed.
+    standard_toolbar: Vec<String>,
 }
 
 fn normalized(description: &str) -> Vec<String> {
@@ -166,15 +168,15 @@ impl Customizer {
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let buttons = self.draft.toolbar.iter().enumerate().map(|(index, id)| {
             let button = Button::new(("place", index)).ghost().small();
-            let icon = commands::find(id).and_then(|command| command.icon);
             let entry = self.draft.entries.iter().find(|entry| entry.id == *id);
-            let label = match entry {
-                Some(entry) => entry.label.clone(),
-                None => id.clone().into(),
-            };
-            let button = match icon {
-                Some(icon) => button.icon(icon).tooltip(label),
-                None => button.label(label),
+            let button = match (entry, toolbar::group(id)) {
+                _ if id == ROW => button.label(tr("New row")),
+                (_, Some(group)) => button.label(tr(group)),
+                (Some(entry), _) if commands::find(id).is_some() => {
+                    toolbar::show_command(button, id, px(16.0), cx).tooltip(entry.label.clone())
+                }
+                (Some(entry), _) => button.label(entry.label.clone()),
+                _ => button.label(id.clone()),
             };
             button
                 .when(self.chosen == Some(index), ButtonVariants::primary)
@@ -215,21 +217,25 @@ impl Customizer {
                 }
                 cx.notify();
             }));
-        let separator = Button::new("separator").small().label(tr("Add separator"));
-        let separator = separator.on_click(cx.listener(|this, _, _, cx| {
-            let end = this.draft.toolbar.len();
-            let index = this.chosen.map_or(end, |index| (index + 1).min(end));
-            this.draft.toolbar.insert(index, SEPARATOR.to_owned());
-            this.chosen = Some(index);
-            cx.notify();
-        }));
+        let insert = |id, label, what: &'static str| {
+            let button = Button::new(id).small().label(label);
+            button.on_click(cx.listener(move |this, _, _, cx| {
+                let end = this.draft.toolbar.len();
+                let index = this.chosen.map_or(end, |index| (index + 1).min(end));
+                this.draft.toolbar.insert(index, what.to_owned());
+                this.chosen = Some(index);
+                cx.notify();
+            }))
+        };
+        let separator = insert("separator", tr("Add separator"), SEPARATOR);
+        let row = insert("row", tr("Add row"), ROW);
         let standard = Button::new("standard").small().label(tr("Standard"));
         let standard = standard.on_click(cx.listener(|this, _, _, cx| {
-            this.draft.toolbar = TOOLBAR.map(str::to_owned).to_vec();
+            this.draft.toolbar = this.draft.standard_toolbar.clone();
             this.chosen = None;
             cx.notify();
         }));
-        let buttons = [left, right, remove, separator, standard];
+        let buttons = [left, right, remove, separator, row, standard];
         div().flex().flex_wrap().gap_1().children(buttons)
     }
 
@@ -282,7 +288,8 @@ impl Customizer {
             .truncate()
             .child(entry.label.clone());
         let row = div().flex().flex_none().items_center().gap_1();
-        row.child(shown).child(label).child(change).child(reset)
+        let row = row.child(shown).child(label);
+        row.when(entry.is_command, |row| row.child(change).child(reset))
     }
 }
 
@@ -314,11 +321,20 @@ impl Shell {
             id: command.id.to_owned(),
             label: tr(command.label),
             standard: command.keys.to_owned(),
+            is_command: true,
         });
+        let parts = toolbar::parts().map(|(id, label)| Entry {
+            id: id.to_owned(),
+            label: tr(label),
+            standard: String::new(),
+            is_command: false,
+        });
+        let standard = self.settings.workspace.standard().iter();
         let mut draft = Draft {
-            entries: own.collect(),
+            entries: parts.chain(own).collect(),
             keys: self.settings.keys.clone(),
-            toolbar: self.settings.toolbar.clone(),
+            toolbar: self.settings.toolbar(),
+            standard_toolbar: standard.map(|id| (*id).to_owned()).collect(),
         };
         for (id, command) in self.plugin_commands() {
             // Those of other commands count more.
@@ -333,6 +349,7 @@ impl Shell {
                 id,
                 label: command.label.clone().into(),
                 standard: standard.join(" "),
+                is_command: true,
             });
         }
         let customizer = cx.new(|cx| Customizer::new(draft, window, cx));
@@ -343,7 +360,7 @@ impl Shell {
             move |shell, window, cx| {
                 let draft = customizer.read(cx).draft.clone();
                 shell.settings.keys = draft.keys;
-                shell.settings.toolbar = draft.toolbar;
+                shell.settings.set_toolbar(draft.toolbar);
                 shell.apply_settings(window, cx);
                 true
             },
@@ -362,6 +379,7 @@ mod tests {
             id: id.to_owned(),
             label: id.to_uppercase().into(),
             standard: keys.to_owned(),
+            is_command: true,
         };
         Draft {
             entries: [("a", "f2"), ("b", "f3 f4"), ("c", "")].map(entry).to_vec(),

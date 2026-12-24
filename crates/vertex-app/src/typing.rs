@@ -4,7 +4,7 @@
 use gpui::*;
 use gpui_component::Sizable;
 use gpui_component::input::{InputEvent, Textarea, TextareaState};
-use vertex_edit::{Tool, Typing};
+use vertex_edit::Typing;
 use vertex_xopp::{Element, Text};
 
 use crate::canvas::opaque;
@@ -92,7 +92,7 @@ impl Shell {
     }
 
     /// The look of the text that is typed or selected, or of the next one.
-    pub fn look(&self) -> Option<Look> {
+    pub fn look(&self) -> Look {
         let options = &self.session.options;
         let typed = self.session.typing().map(|typing| &typing.text);
         let chosen = || {
@@ -103,23 +103,22 @@ impl Shell {
             })
         };
         match typed.or_else(chosen) {
-            Some(text) => Some(Look {
+            Some(text) => Look {
                 font: text.font.clone(),
                 size: text.size,
-            }),
-            None => (self.session.tool() == Tool::Text).then(|| Look {
+            },
+            None => Look {
                 font: options.font.clone(),
                 size: options.font_size,
-            }),
+            },
         }
     }
 
     pub fn change_look(&mut self, change: impl Fn(&mut Look), cx: &mut Context<Self>) {
-        if let Some(mut look) = self.look() {
-            change(&mut look);
-            self.session.options.font = look.font;
-            self.session.options.font_size = look.size;
-        }
+        let mut look = self.look();
+        change(&mut look);
+        self.session.options.font = look.font;
+        self.session.options.font_size = look.size;
         let apply = |text: &mut Text| {
             let mut look = Look {
                 font: std::mem::take(&mut text.font),

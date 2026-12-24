@@ -67,10 +67,11 @@ pub static COMMANDS: &[Command] = commands![
     "page.up", "Move page up", None, "", |s, _, cx| s.move_page(-1, cx);
     "page.down", "Move page down", None, "", |s, _, cx| s.move_page(1, cx);
     "page.format", "Page format and background", None, "", |s, w, cx| s.show_page_format(w, cx);
-    "page.next", "Next page", None, "pagedown", |s, _, cx| s.turn_page(1, cx);
-    "page.previous", "Previous page", None, "pageup", |s, _, cx| s.turn_page(-1, cx);
-    "page.first", "First page", None, "mod-home", |s, _, cx| s.show_page(0, cx);
-    "page.last", "Last page", None, "mod-end", |s, _, cx| s.show_page(usize::MAX, cx);
+    "page.next", "Next page", Some(Icon::ArrowRight), "pagedown", |s, _, cx| s.turn_page(1, cx);
+    "page.previous", "Previous page", Some(Icon::ArrowLeft), "pageup", |s, _, cx| s.turn_page(-1, cx);
+    "page.next-annotated", "Next page with content", None, "", |s, _, cx| s.show_next_annotated(cx);
+    "page.first", "First page", Some(Icon::ArrowLeftToLine), "mod-home", |s, _, cx| s.show_page(0, cx);
+    "page.last", "Last page", Some(Icon::ArrowRightToLine), "mod-end", |s, _, cx| s.show_page(usize::MAX, cx);
     "page.go-to", "Go to page", None, "mod-g", |s, w, cx| s.ask_for_page(w, cx);
 
     "layer.add", "Add layer", Some(Icon::Layers), "", |s, _, cx| s.add_layer(cx);
@@ -83,9 +84,9 @@ pub static COMMANDS: &[Command] = commands![
 
     "view.zoom-in", "Zoom in", Some(Icon::ZoomIn), "mod-= mod-+", |s, _, cx| s.zoom_centered(1.2, cx);
     "view.zoom-out", "Zoom out", Some(Icon::ZoomOut), "mod--", |s, _, cx| s.zoom_centered(1.0 / 1.2, cx);
-    "view.zoom-reset", "Original size", None, "mod-0", |s, _, cx| s.zoom_to(1.0, cx);
+    "view.zoom-reset", "Original size", Some(Icon::Search), "mod-0", |s, _, cx| s.zoom_to(1.0, cx);
     "view.fit-width", "Fit width", Some(Icon::MoveHorizontal), "mod-1", |s, _, cx| s.fit(false, cx);
-    "view.fit-page", "Fit page", None, "mod-2", |s, _, cx| s.fit(true, cx);
+    "view.fit-page", "Fit page", Some(Icon::Fullscreen), "mod-2", |s, _, cx| s.fit(true, cx);
     "view.columns", "Two pages side by side", None, "", |s, _, cx| s.toggle_columns(cx);
     "view.sidebar", "Sidebar", Some(Icon::PanelLeft), "f9", |s, _, cx| s.toggle_sidebar(cx);
     "view.layers", "Show layers", Some(Icon::Layers), "", |s, _, cx| s.show_layers(cx);
@@ -140,8 +141,8 @@ pub static COMMANDS: &[Command] = commands![
     "geometry.transform", "Scale and rotate exactly", None, "", |s, w, cx| s.ask_for_transform(w, cx);
     "geometry.box", "Add box", Some(Icon::Box), "", |s, _, cx| s.add_box(cx);
     "geometry.extrude", "Extrude", Some(Icon::Axis3d), "", |s, _, cx| s.with_session(cx, |s| s.extrude(48.0));
-    "geometry.deeper", "Move away", None, "", |s, _, cx| s.with_session(cx, |s| s.move_in_depth(12.0));
-    "geometry.closer", "Move closer", None, "", |s, _, cx| s.with_session(cx, |s| s.move_in_depth(-12.0));
+    "geometry.deeper", "Move away", Some(Icon::ArrowUpToLine), "", |s, _, cx| s.with_session(cx, |s| s.move_in_depth(12.0));
+    "geometry.closer", "Move closer", Some(Icon::ArrowDownToLine), "", |s, _, cx| s.with_session(cx, |s| s.move_in_depth(-12.0));
     "geometry.front", "View from the front", None, "", |s, _, cx| s.with_session(cx, |s| s.look_from(Side::Front));
     "geometry.top", "View from above", None, "", |s, _, cx| s.with_session(cx, |s| s.look_from(Side::Top));
     "geometry.isometric", "Isometric view", None, "", |s, _, cx| s.with_session(cx, |s| s.look_from(Side::Isometric));
@@ -244,6 +245,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "|",
             "page.previous",
             "page.next",
+            "page.next-annotated",
             "page.first",
             "page.last",
             "page.go-to",
@@ -343,39 +345,6 @@ pub const MENUS: &[(&str, &[&str])] = &[
         &["language.system", "|", "language.en", "language.ro"],
     ),
     ("Help", &["help.updates", "help.about"]),
-];
-
-/// What the toolbar shows unless the user changed it.
-pub const TOOLBAR: [&str; 29] = [
-    "view.sidebar",
-    "|",
-    "file.open",
-    "file.save",
-    "|",
-    "edit.undo",
-    "edit.redo",
-    "|",
-    "tool.hand",
-    "tool.pen",
-    "tool.highlighter",
-    "tool.eraser",
-    "tool.text",
-    "|",
-    "tool.pdf-text",
-    "tool.select-rectangle",
-    "tool.select-lasso",
-    "tool.vertical-space",
-    "|",
-    "tool.recognizer",
-    "tool.line",
-    "tool.arrow",
-    "tool.rectangle",
-    "tool.circle",
-    "tool.polyline",
-    "tool.edit-geometry",
-    "snap.geometry",
-    "|",
-    "page.add",
 ];
 
 pub fn find(id: &str) -> Option<&'static Command> {
@@ -536,15 +505,10 @@ mod tests {
     fn everything_refers_to_commands() {
         let ids: HashSet<_> = COMMANDS.iter().map(|command| command.id).collect();
         assert_eq!(ids.len(), COMMANDS.len());
-        let used = MENUS.iter().flat_map(|(_, ids)| *ids).chain(&TOOLBAR);
+        let used = MENUS.iter().flat_map(|(_, ids)| *ids);
         for id in used.filter(|id| **id != "|") {
             assert!(ids.contains(id), "{id}");
         }
-        assert!(
-            TOOLBAR
-                .iter()
-                .all(|id| *id == "|" || find(id).unwrap().icon.is_some())
-        );
     }
 
     #[test]
