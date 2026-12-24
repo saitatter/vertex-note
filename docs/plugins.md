@@ -56,7 +56,7 @@ Coordinates are in points, from the top left corner of the page. Numbers of page
 | `vertex.delete()` | Deletes the selection |
 | `vertex.add_page({ width, height, color, style, elements })` | Adds a page after the current one, everything is optional |
 | `vertex.message(text)`, `print(value)` | Shows a message |
-| `vertex.run(id)` | Runs a command of the application, except those that open, save, or close documents |
+| `vertex.run(id)` | Runs a command of the application, except those for files, sound, plugins, and help |
 | `vertex.ask({ title, fields, done })` | Asks for values. Fields have `id`, `label`, and `value`. `done` receives a table of texts by id |
 
 Elements are tables. Changing one has no effect until it is passed to `vertex.replace` or `vertex.add`.

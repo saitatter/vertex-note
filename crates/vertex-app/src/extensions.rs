@@ -59,9 +59,10 @@ fn load(found: &Found) -> Result<Loaded, PluginError> {
     })
 }
 
-/// Commands that decide about whole documents are left to the user.
+/// Commands that decide about whole documents, the microphone, or the application are left to the user.
 fn may_run(id: &str) -> bool {
-    commands::find(id).is_some() && !id.starts_with("file.")
+    let denied = ["file.", "audio.", "plugins.", "help."];
+    commands::find(id).is_some() && !denied.iter().any(|kind| id.starts_with(kind))
 }
 
 impl Shell {
@@ -354,6 +355,7 @@ mod tests {
     fn plugins_cannot_decide_about_documents() {
         assert!(may_run("view.fit-page") && may_run("edit.undo"));
         assert!(!may_run("file.save") && !may_run("file.quit") && !may_run("unknown"));
+        assert!(!may_run("audio.record") && !may_run("plugins.manage"));
         assert!(!may_run("plugin.align.left"));
     }
 }
