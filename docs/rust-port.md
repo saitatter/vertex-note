@@ -60,7 +60,9 @@ Works:
   images, selections with moving, scaling, rotating, copying and pasting.
 - Pages and layers: adding, removing, moving, and duplicating them; page formats and backgrounds; thumbnails.
 - Geometry: drawing with snapping, editing of vertices, edges, faces, and constraints, boxes and extrusion.
+- Pens with pressure and eraser on Windows, macOS, and Linux with X11. With Wayland they write like a mouse.
 - Fingers move and zoom, or write; they are ignored while a pen is close (Windows).
+- [Packages](../packaging/README.md) for Windows, Linux, and macOS, and an optional check for new releases.
 - PDFs: selecting, copying, and marking text, links, the table of contents, searching in PDFs and own texts.
 - Export of chosen pages as PDF, PNG, and SVG.
 - Audio: recording to Ogg Vorbis, and playing from the moment when an element was written.
@@ -73,13 +75,15 @@ Known gaps in what exists:
 - Text uses the line height of `cosmic-text`, not of Pango, so long texts are slightly off.
 - SVG files contain PDF backgrounds and formulas as images. There is no printing; export a PDF instead.
 - Geometry only merges with what it touches if both have the same color and width.
-- The shell was only tested on Windows, and pens only with injected input rather than real hardware.
+- Pens were only tested on Windows, and with injected input rather than real hardware.
 
 ## Roadmap
 
 The C++ code only receives fixes in the meantime.
 
-1. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
+1. **Hardware:** trying pens, touch screens, and microphones on all platforms, and fixing what shows up.
+2. **Wayland:** pressure of pens, which GPUI does not report. Postponed.
+3. **Switch:** releases with the packages of the Rust version instead of the C++ one, then removal of the C++ code.
 
 Not verified yet, as it needs hardware or an installation: recording from a real microphone in the port, real pens and touch screens in both applications, the Windows installer with
 its file association, the macOS bundle, and the GPUI application on Linux and macOS.

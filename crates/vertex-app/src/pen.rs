@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Pens and fingers. GPUI only reports them as mouse input without pressure, so the window messages are read before
-//! GPUI gets to see them. Only implemented for Windows so far.
+//! GPUI gets to see them. Only for Windows, see [`crate::stylus`] for the others.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Phase {

@@ -10,11 +10,13 @@ use vertex_edit::{Arrange, Editor, EraserMode, Options, Recovery, Session, Tool}
 use vertex_geometry::ConstraintKind;
 use vertex_xopp::{Color, Page};
 
-use crate::canvas::{Input, Viewport};
+use crate::canvas::Viewport;
 use crate::language::{self, tr};
 use crate::settings::{self, Settings};
 use crate::tiles::{Artist, Tiles};
-use crate::{commands, extensions, files, panels, pen, reading, sound, touch, typing};
+#[cfg(windows)]
+use crate::{canvas::Input, pen, touch};
+use crate::{commands, extensions, files, panels, reading, sound, typing};
 
 pub struct Shell {
     pub focus: FocusHandle,
@@ -38,17 +40,22 @@ pub struct Shell {
     pub writing: files::Writing,
     /// Commands by their shortcuts.
     keys: HashMap<String, String>,
+    #[cfg(windows)]
     touches: touch::Touches,
     /// The finger that writes.
+    #[cfg(windows)]
     writing_finger: Option<u32>,
     #[cfg(windows)]
     pub pen: Option<pen::Pen>,
+    #[cfg(not(windows))]
+    pub stylus: Option<crate::stylus::Stylus>,
     _backups: Task<()>,
 }
 
 impl Shell {
     pub fn new(
         file: Option<PathBuf>,
+        opened: async_channel::Receiver<PathBuf>,
         settings: Settings,
         problem: Option<String>,
         window: &mut Window,
@@ -76,10 +83,14 @@ impl Shell {
             recovery: recovery.and_then(|directory| Recovery::start(&directory).ok()),
             writing: files::Writing::default(),
             keys: HashMap::new(),
+            #[cfg(windows)]
             touches: touch::Touches::default(),
+            #[cfg(windows)]
             writing_finger: None,
             #[cfg(windows)]
             pen: None,
+            #[cfg(not(windows))]
+            stylus: crate::stylus::Stylus::attach(window),
             _backups: Self::start_backups(settings.backup_interval, cx),
             settings,
         };
@@ -106,9 +117,23 @@ impl Shell {
             this.update(cx, |shell, cx| shell.may_close(window, cx))
                 .unwrap_or(true)
         });
+        cx.spawn_in(window, async move |this, cx| {
+            while let Ok(path) = opened.recv().await {
+                let open = |shell: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                    shell.open_path(path, window, cx);
+                };
+                if this.update_in(cx, open).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         // Notifications can only be shown once the window has its content.
         cx.defer_in(window, move |shell, window, cx| {
             shell.load_plugins(window, cx);
+            if shell.settings.check_updates {
+                shell.check_for_updates(true, window, cx);
+            }
             if let Some(problem) = problem {
                 let message = tr("The settings cannot be read and were reset");
                 shell.show_error(format!("{message}\n{problem}"), window, cx);
@@ -300,7 +325,8 @@ impl Shell {
         }
     }
 
-    pub fn finger(
+    #[cfg(windows)]
+    fn finger(
         &mut self,
         id: u32,
         phase: pen::Phase,

@@ -333,6 +333,9 @@ impl Shell {
         let theme = Choice::new("theme", names, theme, cx);
         let names = [tr("Moves the page"), tr("Writes"), tr("Does nothing")];
         let touch = Choice::new("touch", names, touch, cx);
+        let names = [tr("No"), tr("Yes")];
+        let updates = usize::from(self.settings.check_updates);
+        let updates = Choice::new("updates", names, Some(updates), cx);
         let interval = Self::input(interval.to_string(), window, cx);
         let latex = Self::input(latex, window, cx);
         let recordings = self.settings.recordings.as_deref();
@@ -345,13 +348,13 @@ impl Shell {
         });
         let palette = Self::input(palette, window, cx);
         let grid = Self::input(format!("{:.2}", grid * MILLIMETER), window, cx);
-        let choices = [language, theme, touch];
+        let choices = [language, theme, touch, updates];
         let inputs = [interval, grid, palette, recordings, latex];
         let fields = (choices.clone(), inputs.clone());
         self.ask(
             tr("Settings"),
             move |cx| {
-                let ([language, theme, touch], inputs) = &fields;
+                let ([language, theme, touch, updates], inputs) = &fields;
                 let [interval, grid, palette, recordings, latex] = inputs;
                 let rows = [
                     row(tr("Language"), language.button(cx)),
@@ -362,11 +365,12 @@ impl Shell {
                     row(tr("Colors of the toolbar"), Input::new(palette)),
                     row(tr("Folder of recordings"), Input::new(recordings)),
                     row(tr("LaTeX command"), Input::new(latex)),
+                    row(tr("Look for updates at startup"), updates.button(cx)),
                 ];
                 rows.map(Div::into_any_element).into()
             },
             move |shell, window, cx| {
-                let [language, theme, touch] = &choices;
+                let [language, theme, touch, updates] = &choices;
                 let [interval, grid, palette, recordings, latex] = &inputs;
                 let interval = number(interval, cx).filter(|seconds| *seconds >= 1.0);
                 let grid = number(grid, cx).filter(|grid| *grid > 0.0);
@@ -387,6 +391,7 @@ impl Shell {
                 settings.language = language.map(|index| languages[index].to_owned());
                 settings.theme = themes[theme.get(cx)];
                 settings.touch = touches[touch.get(cx)];
+                settings.check_updates = updates.get(cx) == 1;
                 settings.backup_interval = interval as u64;
                 settings.palette = palette;
                 let folder = recordings.read(cx).value().trim().to_owned();

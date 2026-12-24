@@ -52,7 +52,7 @@ Build new features in Rust. Change the C++ code for fixes and for what the user 
   bounds. Convert paths with `toStdWString()`, as `toStdString()` breaks diacritics on Windows.
 - Rust: only `vertex-app` may depend on GPUI. All other crates stay free of UI code and are
   tested without a window. Plugins follow [docs/plugins.md](docs/plugins.md).
-- Rust: `unsafe` is denied. Exceptions are limited to platform input such as `pen.rs`, and
+- Rust: `unsafe` is denied. Exceptions are limited to platform input (`pen.rs`, `stylus.rs`), and
   each block states why it is sound.
 
 ## Licensing

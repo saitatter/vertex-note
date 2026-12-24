@@ -163,6 +163,7 @@ pub static COMMANDS: &[Command] = commands![
 
     "plugins.manage", "Manage plugins", Some(Icon::Puzzle), "", |s, w, cx| s.manage_plugins(w, cx);
 
+    "help.updates", "Check for updates", None, "", |s, w, cx| s.check_for_updates(false, w, cx);
     "help.about", "About VertexNote", None, "", |s, w, cx| s.show_about(w, cx);
 ];
 
@@ -328,7 +329,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
         ],
     ),
     ("Plugins", &["plugins.manage"]),
-    ("Help", &["help.about"]),
+    ("Help", &["help.updates", "help.about"]),
 ];
 
 /// What the toolbar shows unless the user changed it.
@@ -390,7 +391,6 @@ pub fn normalized(key: &Keystroke) -> String {
     key.unparse(OperatingSystem::Windows)
 }
 
-/// Keys that also write text are only for the pages, not for text fields.
 /// Commands by their normalized keys. Later ones count more, and what the user decided counts most.
 pub fn bindings<'a>(
     commands: impl Iterator<Item = (&'a str, &'a str)>,
@@ -409,6 +409,7 @@ pub fn bindings<'a>(
     bound
 }
 
+/// Keys that also write text are only for the pages, not for text fields.
 pub fn is_plain(key: &str) -> bool {
     let special = ["ctrl-", "cmd-", "alt-", "super-"];
     let function = key.len() > 1 && key.starts_with('f') && key[1..].parse::<u8>().is_ok();
@@ -527,7 +528,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn decisions_of_the_user_count_most() {
         let commands = [("a", "f2 f3"), ("b", "f4"), ("c", "f4")];
         let changed = [("a", "f4"), ("b", "")].map(|(id, keys)| (id.to_owned(), keys.to_owned()));
@@ -538,6 +538,7 @@ mod tests {
         assert_eq!(bound.get("f4").map(String::as_str), Some("c"));
     }
 
+    #[test]
     fn shortcuts_are_unique_and_valid() {
         let mut used = HashSet::new();
         for command in COMMANDS {

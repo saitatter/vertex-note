@@ -722,11 +722,7 @@ impl Shell {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|shell, event: &MouseDownEvent, window, cx| {
-                    let input = Input {
-                        modifiers: event.modifiers,
-                        clicks: event.click_count,
-                        ..Input::default()
-                    };
+                    let input = shell.input_now(event.modifiers, event.click_count);
                     shell.begin(event.position, input, window, cx);
                 }),
             )
@@ -743,10 +739,7 @@ impl Shell {
                 }),
             )
             .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, _, cx| {
-                let input = Input {
-                    modifiers: event.modifiers,
-                    ..Input::default()
-                };
+                let input = shell.input_now(event.modifiers, 0);
                 match event.pressed_button {
                     Some(MouseButton::Left | MouseButton::Middle) => {
                         shell.extend(event.position, input, cx);
@@ -773,6 +766,23 @@ impl Shell {
                 MouseButton::Middle,
                 cx.listener(|shell, _, _, _| shell.view.panning = None),
             )
+    }
+
+    /// What GPUI says about the mouse, and what else is known if it is a pen.
+    fn input_now(&self, modifiers: Modifiers, clicks: usize) -> Input {
+        #[cfg(windows)]
+        let (pressure, eraser) = (None, false);
+        #[cfg(not(windows))]
+        let (pressure, eraser) = self
+            .stylus
+            .as_ref()
+            .map_or((None, false), crate::stylus::Stylus::read);
+        Input {
+            pressure,
+            eraser,
+            modifiers,
+            clicks,
+        }
     }
 
     /// A click with the right button selects what is there, so that the menu refers to it.
