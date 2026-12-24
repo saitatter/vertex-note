@@ -74,6 +74,7 @@ Known gaps in what exists:
 
 - Text uses the line height of `cosmic-text`, not of Pango, so long texts are slightly off.
 - SVG files contain PDF backgrounds and formulas as images. There is no printing; export a PDF instead.
+- There are no page templates (`.xopt`).
 - Geometry only merges with what it touches if both have the same color and width.
 - Pens were only tested on Windows, and with injected input rather than real hardware.
 
@@ -85,8 +86,8 @@ The C++ code only receives fixes in the meantime.
 2. **Wayland:** pressure of pens, which GPUI does not report. Postponed.
 3. **Switch:** releases with the packages of the Rust version instead of the C++ one, then removal of the C++ code.
 
-Not verified yet, as it needs hardware or an installation: recording from a real microphone in the port, real pens and touch screens in both applications, the Windows installer with
-its file association, the macOS bundle, and the GPUI application on Linux and macOS.
+Not verified yet, as it needs hardware: recording from a real microphone in the port, real pens and touch screens in
+both applications, and using the port on a Mac.
 
 ## Checking against the C++ version
 

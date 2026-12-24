@@ -58,7 +58,7 @@ cmake --build build --target vertexnote-qt-shell test-units
 
 ![The Rust port with an Xournal++ document](docs/images/rust-port.png)
 
-The port has the features above except printing, and [plugins](docs/plugins.md) of its own. It is not released yet, and
+The port has the features above except printing and page templates, and [plugins](docs/plugins.md) of its own. It is not released yet, and
 was hardly tried with real pens. On Windows, it needs nothing but [Rust](https://rustup.rs):
 
 ```sh
