@@ -23,14 +23,14 @@ type Accept = dyn Fn(&mut Window, &mut App) -> bool;
 
 /// Something to choose from.
 #[derive(Clone)]
-struct Choice {
+pub struct Choice {
     id: &'static str,
     names: Rc<[SharedString]>,
     selected: Entity<usize>,
 }
 
 impl Choice {
-    fn new(
+    pub fn new(
         id: &'static str,
         names: impl IntoIterator<Item = SharedString>,
         selected: Option<usize>,
@@ -43,11 +43,11 @@ impl Choice {
         }
     }
 
-    fn get(&self, cx: &App) -> usize {
+    pub fn get(&self, cx: &App) -> usize {
         *self.selected.read(cx)
     }
 
-    fn button(&self, cx: &App) -> impl IntoElement + use<> {
+    pub fn button(&self, cx: &App) -> impl IntoElement + use<> {
         let choice = self.clone();
         let current = self.names.get(self.get(cx)).cloned().unwrap_or_default();
         let button = Button::new(self.id).label(current).dropdown_caret(true);
@@ -66,7 +66,7 @@ impl Choice {
     }
 }
 
-fn row(label: SharedString, field: impl IntoElement) -> Div {
+pub fn row(label: SharedString, field: impl IntoElement) -> Div {
     let label = div().w(px(170.0)).child(label);
     let field = div().flex_1().child(field);
     div()
@@ -77,7 +77,7 @@ fn row(label: SharedString, field: impl IntoElement) -> Div {
         .child(field)
 }
 
-fn number(input: &Entity<InputState>, cx: &App) -> Option<f64> {
+pub fn number(input: &Entity<InputState>, cx: &App) -> Option<f64> {
     let text = input.read(cx).value().replace(',', ".");
     let number = text.trim().parse::<f64>().ok();
     number.filter(|number| number.is_finite())
@@ -94,7 +94,7 @@ impl Shell {
     }
 
     /// Shows a dialog. It stays open if `accept` does not return true.
-    fn ask(
+    pub fn ask(
         &mut self,
         title: SharedString,
         content: impl Fn(&App) -> Vec<AnyElement> + 'static,

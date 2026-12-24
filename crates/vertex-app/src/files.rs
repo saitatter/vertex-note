@@ -32,6 +32,10 @@ pub struct Writing {
     backed_up: u64,
 }
 
+pub fn has_extension(path: &Path, wanted: &str) -> bool {
+    extension(path) == wanted
+}
+
 fn extension(path: &Path) -> String {
     let extension = path.extension().unwrap_or_default();
     extension.to_string_lossy().to_lowercase()
@@ -191,8 +195,12 @@ impl Shell {
         }
     }
 
-    pub fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.finish_typing(cx);
+    /// Asks for a file next to the document.
+    pub fn prompt_for_file(
+        &self,
+        extension: &str,
+        cx: &mut Context<Self>,
+    ) -> impl Future<Output = Option<PathBuf>> + use<> {
         let editor = &self.session.editor;
         let source = editor.document().pdf.as_ref().map(|pdf| pdf.path.clone());
         let source = editor.path().map(Path::to_owned).or(source);
@@ -201,14 +209,18 @@ impl Shell {
         let directory = directory.map(Path::to_owned).or_else(std::env::home_dir);
         let stem = source.as_deref().and_then(Path::file_stem);
         let stem = stem.map_or("note".into(), |stem| stem.to_string_lossy());
-        let choice = cx.prompt_for_new_path(
-            &directory.unwrap_or_default(),
-            Some(&format!("{stem}.xopp")),
-        );
+        let name = format!("{stem}.{extension}");
+        let choice = cx.prompt_for_new_path(&directory.unwrap_or_default(), Some(&name));
+        async move { choice.await.ok()?.ok()? }
+    }
+
+    pub fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_typing(cx);
+        let choice = self.prompt_for_file("xopp", cx);
         cx.spawn_in(window, async move |this, cx| {
             let choice = choice.await;
             let _ = this.update_in(cx, |shell, window, cx| {
-                if let Ok(Ok(Some(mut path))) = choice {
+                if let Some(mut path) = choice {
                     if extension(&path) != "xopp" {
                         path.as_mut_os_string().push(".xopp");
                     }
@@ -408,6 +420,9 @@ impl Shell {
     // Clipboard
 
     pub fn copy(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = self.read_text() {
+            return cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
         let Some(chosen) = self.session.chosen() else {
             return;
         };

@@ -41,17 +41,18 @@ pub fn save(document: &Document, path: &Path) -> Result<(), SaveError> {
         if std::fs::read(&path).is_ok_and(|current| current == data) {
             continue;
         }
-        replace(&path, data)?;
+        replace_file(&path, data)?;
     }
     let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
     let compressed = gzip.write_all(xml.as_bytes()).and_then(|()| gzip.finish());
-    replace(
+    replace_file(
         path,
         &compressed.map_err(|e| SaveError::Io(path.into(), e))?,
     )
 }
 
-fn replace(path: &Path, data: &[u8]) -> Result<(), SaveError> {
+/// Writes a file next to the previous one, and only replaces that when nothing can go wrong anymore.
+pub fn replace_file(path: &Path, data: &[u8]) -> Result<(), SaveError> {
     // Follow links instead of replacing them.
     let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let mut temporary = target.as_os_str().to_owned();

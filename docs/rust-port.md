@@ -12,6 +12,7 @@ documents can be opened in either of them at any time.
 | `vertex-xopp` | Document model, reading and writing `.xopp`/`.xoj` | `vertex-geometry` |
 | `vertex-render` | Draws pages, or parts of them, into bitmaps on the CPU | `vertex-xopp` |
 | `vertex-edit` | Undo history, tools, and selections | `vertex-render` |
+| `vertex-export` | Writes pages as PDF, SVG, and PNG | `vertex-render` |
 | `vertex-app` | GPUI window | all of the above |
 
 Only `vertex-app` knows about GPUI. This is deliberate: the API of GPUI is not stable yet, and
@@ -32,7 +33,11 @@ everything below the window can be tested without one, and be reused for export,
   `NSEvent` monitors on macOS, XInput2 on X11. Wayland offers no way around the toolkit, so it needs a change in GPUI,
   which is postponed: strokes have a constant width there.
 - **PDF pages are drawn by `hayro`**, which is written in Rust. Should its fidelity not suffice, MuPDF is an
-  alternative that the AGPL now permits.
+  alternative that the AGPL now permits. `vertex-render/src/reading.rs` uses the same interpreter to collect text with
+  its positions, links, and the outline.
+- **PDFs are written by `krilla`**, which embeds pages of the annotated PDF as they are. If one of them cannot be
+  embedded, the backgrounds are included as images instead. Tests draw every exported document again and compare it.
+- **Links from PDFs only open web pages and mail**, as documents may come from anyone.
 - **Damaged documents are never overwritten.** `Loaded::safe_to_overwrite` is only true if nothing was lost while
   reading; otherwise "Save" asks for a new name.
 - **Everything with a name is a command.** `vertex-app/src/commands.rs` lists them with label, icon, and shortcut.
@@ -54,11 +59,14 @@ Works:
 - Pages and layers: adding, removing, moving, and duplicating them; page formats and backgrounds; thumbnails.
 - Geometry: drawing with snapping, editing of vertices, edges, faces, and constraints, boxes and extrusion.
 - Fingers move and zoom, or write; they are ignored while a pen is close (Windows).
+- PDFs: selecting, copying, and marking text, links, the table of contents, searching in PDFs and own texts.
+- Export of chosen pages as PDF, PNG, and SVG.
 - Settings, shortcuts, and a toolbar that can be changed; English and Romanian.
 
 Known gaps in what exists:
 
 - Text uses the line height of `cosmic-text`, not of Pango, so long texts are slightly off.
+- SVG files contain PDF backgrounds and formulas as images. There is no printing; export a PDF instead.
 - Geometry only merges with what it touches if both have the same color and width.
 - The shell was only tested on Windows, and pens only with injected input rather than real hardware.
 
@@ -66,10 +74,8 @@ Known gaps in what exists:
 
 The C++ code only receives fixes in the meantime.
 
-1. **PDF:** text selection, search, links and outline; export to PDF, PNG and SVG (`krilla` is a candidate for
-   writing PDF).
-2. **Rest of the feature set:** audio (`cpal`), LaTeX, plugins.
-3. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
+1. **Rest of the feature set:** audio (`cpal`), LaTeX, plugins.
+2. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
 
 Not verified yet, as it needs hardware or an installation: real pens and touch screens in both applications, the Windows installer with
 its file association, the macOS bundle, and the GPUI application on Linux and macOS.

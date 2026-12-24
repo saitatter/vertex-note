@@ -14,7 +14,7 @@ use crate::canvas::{Input, Viewport};
 use crate::language::{self, tr};
 use crate::settings::{self, Settings};
 use crate::tiles::{Artist, Tiles};
-use crate::{commands, files, panels, pen, touch, typing};
+use crate::{commands, files, panels, pen, reading, touch, typing};
 
 pub struct Shell {
     pub focus: FocusHandle,
@@ -26,6 +26,7 @@ pub struct Shell {
     drawings: Task<()>,
     pub artist: Artist,
     pub panels: panels::Panels,
+    pub reading: reading::Reading,
     pub typing: Option<typing::Field>,
     pub cursor: CursorStyle,
     pub status: SharedString,
@@ -61,6 +62,7 @@ impl Shell {
             drawings,
             artist: Artist::start(None),
             panels: panels::Panels::new(&settings, window, cx),
+            reading: reading::Reading::default(),
             typing: None,
             cursor: CursorStyle::Crosshair,
             status: "".into(),
@@ -151,6 +153,7 @@ impl Shell {
         self.artist = Artist::start(pdf.and_then(|pdf| pdf.data.clone()));
         let options = self.session.options.clone();
         self.session = Session::new(editor, options, self.session.tool());
+        self.start_reading(cx);
         self.clear_backup();
         self.view = Viewport::new();
         self.status = "".into();
@@ -410,13 +413,18 @@ impl Shell {
         cx.notify();
     }
 
-    pub fn escape(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.session.escape();
+    pub fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.session.escape() && !self.forget_read_text() {
+            self.close_search(window, cx);
+        }
         cx.notify();
     }
 
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         self.finish_typing(cx);
+        if self.session.tool() == Tool::PdfText {
+            return self.read_whole_page(cx);
+        }
         if self.session.tool() == Tool::EditGeometry {
             self.session.select_all_parts();
         } else {
@@ -615,7 +623,8 @@ impl Render for Shell {
                             .relative()
                             .bg(desk)
                             .child(self.pages_with_menu(cx))
-                            .children(self.typing_field(cx)),
+                            .children(self.typing_field(cx))
+                            .children(self.search_bar(cx)),
                     )
                     .children(inspector),
             )

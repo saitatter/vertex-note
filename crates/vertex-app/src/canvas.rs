@@ -231,7 +231,7 @@ impl Shell {
     }
 
     /// The page at a window position, and the position on that page.
-    fn locate(&self, position: Point<Pixels>) -> Option<(usize, [f64; 2])> {
+    pub fn locate(&self, position: Point<Pixels>) -> Option<(usize, [f64; 2])> {
         let relative = position - self.view.canvas.origin;
         let page = self
             .layout()
@@ -240,7 +240,7 @@ impl Shell {
         Some((page, self.on_page(page, position)?))
     }
 
-    fn on_page(&self, page: usize, position: Point<Pixels>) -> Option<[f64; 2]> {
+    pub fn on_page(&self, page: usize, position: Point<Pixels>) -> Option<[f64; 2]> {
         let origin = self.view.canvas.origin + self.layout().get(page)?.origin;
         let scale = self.view.scale();
         let map = |to: Pixels, from: Pixels| f64::from((to - from).as_f32() / scale);
@@ -356,9 +356,10 @@ impl Shell {
     ) {
         self.finish_typing(cx);
         window.focus(&self.focus, cx);
-        if self.session.tool() == Tool::Hand && !input.eraser {
-            self.view.panning = Some(position);
-            return;
+        let tool = self.session.tool();
+        if matches!(tool, Tool::Hand | Tool::PdfText) && !input.eraser {
+            self.view.panning = (tool == Tool::Hand).then_some(position);
+            return self.read_from(position, input.clicks, cx);
         }
         let Some(pointer) = self.pointer(position, &input) else {
             if !self.session.escape() {
@@ -378,6 +379,9 @@ impl Shell {
             return self.pan(position - last, cx);
         }
         self.view.panning = None;
+        if self.read_to(position, cx) {
+            return;
+        }
         if let Some(pointer) = self.pointer(position, &input) {
             self.session.drag(pointer);
             cx.notify();
@@ -386,6 +390,7 @@ impl Shell {
 
     pub fn finish(&mut self, position: Option<Point<Pixels>>, cx: &mut Context<Self>) {
         self.view.panning = None;
+        self.finish_reading(position, cx);
         if !self.session.is_busy() {
             return;
         }
@@ -430,7 +435,9 @@ impl Shell {
 
     fn hover(&mut self, position: Point<Pixels>, input: Input, cx: &mut Context<Self>) {
         let pointer = self.pointer(position, &input);
+        let reads = matches!(self.session.tool(), Tool::Hand | Tool::PdfText);
         let cursor = match (&pointer, self.session.tool()) {
+            _ if reads && self.is_link(position, cx) => CursorStyle::PointingHand,
             (_, Tool::Hand) => CursorStyle::OpenHand,
             (None, _) => CursorStyle::Arrow,
             (Some(_), Tool::Text | Tool::PdfText) => CursorStyle::IBeam,
@@ -661,6 +668,16 @@ impl Shell {
         }
         for (stroke, visible) in self.session.laser(id) {
             ink.extend(write(&stroke, visible));
+        }
+        for (area, color) in self.read_areas(id) {
+            let Rect {
+                left,
+                top,
+                right,
+                bottom,
+            } = area;
+            let corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+            ink.push((fill_path(&corners, origin, unit), color));
         }
         let overlay = self.session.overlay(index);
         ink.extend(overlay.strokes.iter().flat_map(|stroke| write(stroke, 1.0)));

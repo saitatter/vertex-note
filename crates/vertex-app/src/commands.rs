@@ -6,6 +6,7 @@ use gpui_kit_assets::IconName as Icon;
 use vertex_edit::{Arrange, EraserMode, Side, Tool};
 use vertex_geometry::ConstraintKind;
 
+use crate::reading::Mark;
 use crate::shell::Shell;
 
 type Run = fn(&mut Shell, &mut Window, &mut Context<Shell>);
@@ -30,6 +31,7 @@ pub static COMMANDS: &[Command] = commands![
     "file.open", "Open", Some(Icon::FolderOpen), "mod-o", |s, w, cx| s.open(w, cx);
     "file.save", "Save", Some(Icon::Save), "mod-s", |s, w, cx| s.save(w, cx);
     "file.save-as", "Save as", None, "mod-shift-s", |s, w, cx| s.save_as(w, cx);
+    "file.export", "Export", Some(Icon::FileDown), "mod-e", |s, w, cx| s.show_export(w, cx);
     "file.quit", "Quit", None, "mod-q", |s, w, cx| s.quit(w, cx);
 
     "edit.undo", "Undo", Some(Icon::Undo2), "mod-z", |s, _, cx| s.undo(cx);
@@ -45,6 +47,9 @@ pub static COMMANDS: &[Command] = commands![
     "edit.forward", "Bring forward", None, "mod-]", |s, _, cx| s.arrange(Arrange::Forward, cx);
     "edit.backward", "Send backward", None, "mod-[", |s, _, cx| s.arrange(Arrange::Backward, cx);
     "edit.back", "Send to back", Some(Icon::SendToBack), "mod-shift-[", |s, _, cx| s.arrange(Arrange::Back, cx);
+    "edit.find", "Search", Some(Icon::Search), "mod-f", |s, w, cx| s.show_search(w, cx);
+    "edit.find-next", "Next match", None, "f3", |s, _, cx| s.show_found(1, cx);
+    "edit.find-previous", "Previous match", None, "shift-f3", |s, _, cx| s.show_found(-1, cx);
     "edit.settings", "Settings", Some(Icon::Settings), "mod-,", |s, w, cx| s.show_settings(w, cx);
 
     "insert.image", "Image", Some(Icon::Image), "", |s, w, cx| s.insert_image(w, cx);
@@ -84,6 +89,7 @@ pub static COMMANDS: &[Command] = commands![
     "tool.eraser", "Eraser", Some(Icon::Eraser), "e", |s, _, cx| s.use_tool(Tool::Eraser, cx);
     "tool.laser", "Laser pointer", Some(Icon::Sparkles), "", |s, _, cx| s.use_tool(Tool::Laser, cx);
     "tool.text", "Text", Some(Icon::Type), "t", |s, _, cx| s.use_tool(Tool::Text, cx);
+    "tool.pdf-text", "Select text of the PDF", Some(Icon::ScanText), "", |s, _, cx| s.use_tool(Tool::PdfText, cx);
     "tool.select-rectangle", "Select rectangle", Some(Icon::SquareDashedMousePointer), "s", |s, _, cx| s.use_tool(Tool::SelectRectangle, cx);
     "tool.select-lasso", "Select with lasso", Some(Icon::Lasso), "l", |s, _, cx| s.use_tool(Tool::SelectLasso, cx);
     "tool.select-object", "Select object", Some(Icon::MousePointer2), "o", |s, _, cx| s.use_tool(Tool::SelectObject, cx);
@@ -103,6 +109,10 @@ pub static COMMANDS: &[Command] = commands![
     "tool.construction-line", "Construction line", None, "", |s, _, cx| s.use_tool(Tool::ConstructionLine, cx);
     "tool.construction-circle", "Construction circle", Some(Icon::CircleDashed), "", |s, _, cx| s.use_tool(Tool::ConstructionCircle, cx);
     "tool.edit-geometry", "Edit geometry", Some(Icon::SquareMousePointer), "g", |s, _, cx| s.use_tool(Tool::EditGeometry, cx);
+
+    "text.highlight", "Highlight selected text", None, "", |s, _, cx| s.mark_text(Mark::Highlight, cx);
+    "text.underline", "Underline selected text", None, "", |s, _, cx| s.mark_text(Mark::Underline, cx);
+    "text.strike-through", "Strike through selected text", None, "", |s, _, cx| s.mark_text(Mark::StrikeThrough, cx);
 
     "eraser.cut", "Erase parts of strokes", None, "", |s, _, cx| s.use_eraser(EraserMode::Cut, cx);
     "eraser.delete", "Erase whole elements", None, "", |s, _, cx| s.use_eraser(EraserMode::Delete, cx);
@@ -151,6 +161,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "|",
             "file.save",
             "file.save-as",
+            "file.export",
             "|",
             "file.quit",
         ],
@@ -168,6 +179,10 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "edit.delete",
             "edit.select-all",
             "select.all-layers",
+            "|",
+            "edit.find",
+            "edit.find-next",
+            "edit.find-previous",
             "|",
             "edit.front",
             "edit.forward",
@@ -231,6 +246,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "tool.eraser",
             "tool.laser",
             "tool.text",
+            "tool.pdf-text",
             "|",
             "tool.select-rectangle",
             "tool.select-lasso",
@@ -288,7 +304,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
 ];
 
 /// What the toolbar shows unless the user changed it.
-pub const TOOLBAR: [&str; 26] = [
+pub const TOOLBAR: [&str; 27] = [
     "file.open",
     "file.save",
     "|",
@@ -301,6 +317,7 @@ pub const TOOLBAR: [&str; 26] = [
     "tool.eraser",
     "tool.text",
     "|",
+    "tool.pdf-text",
     "tool.select-rectangle",
     "tool.select-lasso",
     "tool.vertical-space",
@@ -415,7 +432,9 @@ impl Shell {
         match id {
             "edit.undo" => self.session.editor.undo_name().is_some(),
             "edit.redo" => self.session.editor.redo_name().is_some(),
-            "edit.cut" | "edit.copy" | "edit.duplicate" => selected,
+            "edit.copy" => selected || self.has_read_text(),
+            "edit.cut" | "edit.duplicate" => selected,
+            "text.highlight" | "text.underline" | "text.strike-through" => self.has_read_text(),
             "edit.delete" => selected || parts,
             "edit.front" | "edit.forward" | "edit.backward" | "edit.back" => selected,
             "layer.move-selection-up" | "layer.move-selection-down" => selected,

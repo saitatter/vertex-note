@@ -36,6 +36,7 @@ pub enum Tab {
     #[default]
     Pages,
     Layers,
+    Outline,
 }
 
 struct Thumbnail {
@@ -392,7 +393,7 @@ impl Shell {
                 .update(cx, |state, cx| state.set_value(width, window, cx));
         }
         self.update_values(window, cx);
-        if self.settings.sidebar && self.panels.tab == Tab::Pages {
+        if self.settings.sidebar && self.panels.tab != Tab::Layers {
             self.draw_thumbnail(window, cx);
         }
     }
@@ -447,7 +448,16 @@ impl Shell {
 
     pub fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tab = self.panels.tab;
-        let tabs = [(Tab::Pages, tr("Pages")), (Tab::Layers, tr("Layers"))];
+        let mut tabs = vec![(Tab::Pages, tr("Pages")), (Tab::Layers, tr("Layers"))];
+        let has_outline = !self.reading.outline.is_empty();
+        if has_outline {
+            tabs.push((Tab::Outline, tr("Contents")));
+        }
+        let tab = if tab == Tab::Outline && !has_outline {
+            Tab::Pages
+        } else {
+            tab
+        };
         let tabs = tabs.into_iter().enumerate().map(|(index, (own, name))| {
             Button::new(("tab", index))
                 .ghost()
@@ -463,6 +473,7 @@ impl Shell {
         let content = match tab {
             Tab::Pages => self.page_list(cx).into_any_element(),
             Tab::Layers => self.layer_list(cx).into_any_element(),
+            Tab::Outline => self.outline_list(cx).into_any_element(),
         };
         div()
             .flex()
@@ -760,6 +771,18 @@ impl Shell {
         let shell = cx.entity();
         self.canvas(cx).context_menu(move |menu, _, cx| {
             let state = shell.read(cx);
+            if state.session.tool() == Tool::PdfText {
+                let ids = [
+                    "edit.copy",
+                    "edit.select-all",
+                    "|",
+                    "text.highlight",
+                    "text.underline",
+                    "text.strike-through",
+                ];
+                let ids = ids.into_iter();
+                return ids.fold(menu, |menu, id| entry(menu, id, &shell, cx));
+            }
             let mut ids = vec!["edit.cut", "edit.copy", "edit.paste", "edit.duplicate"];
             ids.push("edit.delete");
             if state.session.parts().is_some() {

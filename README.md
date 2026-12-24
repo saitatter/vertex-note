@@ -58,8 +58,8 @@ cmake --build build --target vertexnote-qt-shell test-units
 
 ![The Rust port with an Xournal++ document](docs/images/rust-port.png)
 
-The port already opens, edits and saves `.xopp` files, including PDF backgrounds and pen pressure on Windows. It is a
-prototype: most tools are still missing. It needs nothing but [Rust](https://rustup.rs):
+The port already has the tools for writing, geometry, pages, layers and PDFs, and exports to PDF, SVG and PNG. It is not
+released yet, and some features are still missing. It needs nothing but [Rust](https://rustup.rs):
 
 ```sh
 cargo run --release -p vertex-app -- document.xopp

@@ -10,4 +10,4 @@ mod save;
 
 pub use load::{LoadError, Loaded, load, load_bytes};
 pub use model::*;
-pub use save::{SaveError, save, to_xml};
+pub use save::{SaveError, replace_file, save, to_xml};
