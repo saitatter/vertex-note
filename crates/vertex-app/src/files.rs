@@ -297,6 +297,7 @@ impl Shell {
     }
 
     fn close(&mut self) {
+        self.silence();
         self.save_settings();
         self.clear_backup();
         if let Some(recovery) = self.recovery.take() {

@@ -784,6 +784,9 @@ impl Shell {
                 return ids.fold(menu, |menu, id| entry(menu, id, &shell, cx));
             }
             let mut ids = vec!["edit.cut", "edit.copy", "edit.paste", "edit.duplicate"];
+            if state.can_play() {
+                ids.splice(0..0, ["audio.play", "|"]);
+            }
             ids.push("edit.delete");
             if state.session.parts().is_some() {
                 ids.extend(["|", "geometry.weld", "geometry.detach", "geometry.fill"]);
@@ -825,6 +828,7 @@ impl Shell {
             .border_color(theme.border)
             .child(format!("{}{modified}", self.name()))
             .child(div().flex_1().truncate().child(self.status.clone()))
+            .children(self.sound_state())
             .child(format!("{page} / {pages}"))
             .child(format!("{:.0}%", self.view.zoom * 100.0))
     }

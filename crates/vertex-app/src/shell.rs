@@ -14,7 +14,7 @@ use crate::canvas::{Input, Viewport};
 use crate::language::{self, tr};
 use crate::settings::{self, Settings};
 use crate::tiles::{Artist, Tiles};
-use crate::{commands, files, panels, pen, reading, touch, typing};
+use crate::{commands, files, panels, pen, reading, sound, touch, typing};
 
 pub struct Shell {
     pub focus: FocusHandle,
@@ -27,6 +27,7 @@ pub struct Shell {
     pub artist: Artist,
     pub panels: panels::Panels,
     pub reading: reading::Reading,
+    pub sound: sound::Sound,
     pub typing: Option<typing::Field>,
     pub cursor: CursorStyle,
     pub status: SharedString,
@@ -63,6 +64,7 @@ impl Shell {
             artist: Artist::start(None),
             panels: panels::Panels::new(&settings, window, cx),
             reading: reading::Reading::default(),
+            sound: sound::Sound::default(),
             typing: None,
             cursor: CursorStyle::Crosshair,
             status: "".into(),
@@ -143,6 +145,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.typing = None;
+        self.silence();
         let panels = self.panels.take_images();
         let images = self.tiles.take_all().into_iter();
         for image in images.chain(self.view.take_images()).chain(panels) {

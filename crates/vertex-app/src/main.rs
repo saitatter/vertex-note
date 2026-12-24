@@ -13,6 +13,7 @@ mod pen;
 mod reading;
 mod settings;
 mod shell;
+mod sound;
 mod tiles;
 mod touch;
 mod typing;

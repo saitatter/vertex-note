@@ -335,15 +335,24 @@ impl Shell {
         let touch = Choice::new("touch", names, touch, cx);
         let interval = Self::input(interval.to_string(), window, cx);
         let latex = Self::input(latex, window, cx);
+        let recordings = self.settings.recordings.as_deref();
+        let recordings = recordings.map(|folder| folder.display().to_string());
+        let recordings = Self::input(recordings.unwrap_or_default(), window, cx);
+        let standard = crate::settings::recordings_directory();
+        let standard = standard.map(|folder| folder.display().to_string());
+        recordings.update(cx, |input, cx| {
+            input.set_placeholder(standard.unwrap_or_default(), window, cx);
+        });
         let palette = Self::input(palette, window, cx);
         let grid = Self::input(format!("{:.2}", grid * MILLIMETER), window, cx);
         let choices = [language, theme, touch];
-        let inputs = [interval, grid, palette, latex];
+        let inputs = [interval, grid, palette, recordings, latex];
         let fields = (choices.clone(), inputs.clone());
         self.ask(
             tr("Settings"),
             move |cx| {
-                let ([language, theme, touch], [interval, grid, palette, latex]) = &fields;
+                let ([language, theme, touch], inputs) = &fields;
+                let [interval, grid, palette, recordings, latex] = inputs;
                 let rows = [
                     row(tr("Language"), language.button(cx)),
                     row(tr("Theme"), theme.button(cx)),
@@ -351,13 +360,14 @@ impl Shell {
                     row(tr("Seconds between backups"), Input::new(interval)),
                     row(tr("Grid in millimeters"), Input::new(grid)),
                     row(tr("Colors of the toolbar"), Input::new(palette)),
+                    row(tr("Folder of recordings"), Input::new(recordings)),
                     row(tr("LaTeX command"), Input::new(latex)),
                 ];
                 rows.map(Div::into_any_element).into()
             },
             move |shell, window, cx| {
                 let [language, theme, touch] = &choices;
-                let [interval, grid, palette, latex] = &inputs;
+                let [interval, grid, palette, recordings, latex] = &inputs;
                 let interval = number(interval, cx).filter(|seconds| *seconds >= 1.0);
                 let grid = number(grid, cx).filter(|grid| *grid > 0.0);
                 let (Some(interval), Some(grid)) = (interval, grid) else {
@@ -379,6 +389,8 @@ impl Shell {
                 settings.touch = touches[touch.get(cx)];
                 settings.backup_interval = interval as u64;
                 settings.palette = palette;
+                let folder = recordings.read(cx).value().trim().to_owned();
+                settings.recordings = (!folder.is_empty()).then(|| folder.into());
                 settings.latex = latex.read(cx).value().to_string();
                 shell.session.options.grid = grid / MILLIMETER;
                 shell.apply_settings(window, cx);

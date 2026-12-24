@@ -13,6 +13,7 @@ documents can be opened in either of them at any time.
 | `vertex-render` | Draws pages, or parts of them, into bitmaps on the CPU | `vertex-xopp` |
 | `vertex-edit` | Undo history, tools, and selections | `vertex-render` |
 | `vertex-export` | Writes pages as PDF, SVG, and PNG | `vertex-render` |
+| `vertex-audio` | Records and plays sound | nothing |
 | `vertex-app` | GPUI window | all of the above |
 
 Only `vertex-app` knows about GPUI. This is deliberate: the API of GPUI is not stable yet, and
@@ -61,6 +62,7 @@ Works:
 - Fingers move and zoom, or write; they are ignored while a pen is close (Windows).
 - PDFs: selecting, copying, and marking text, links, the table of contents, searching in PDFs and own texts.
 - Export of chosen pages as PDF, PNG, and SVG.
+- Audio: recording to Ogg Vorbis, and playing from the moment when an element was written.
 - Settings, shortcuts, and a toolbar that can be changed; English and Romanian.
 
 Known gaps in what exists:
@@ -74,10 +76,10 @@ Known gaps in what exists:
 
 The C++ code only receives fixes in the meantime.
 
-1. **Rest of the feature set:** audio (`cpal`), LaTeX, plugins.
+1. **Rest of the feature set:** LaTeX, plugins.
 2. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
 
-Not verified yet, as it needs hardware or an installation: real pens and touch screens in both applications, the Windows installer with
+Not verified yet, as it needs hardware or an installation: recording from a real microphone in the port, real pens and touch screens in both applications, the Windows installer with
 its file association, the macOS bundle, and the GPUI application on Linux and macOS.
 
 ## Checking against the C++ version

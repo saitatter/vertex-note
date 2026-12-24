@@ -13,6 +13,7 @@ name = "vertex-note"
 path = "src/main.rs"
 
 [dependencies]
+vertex-audio.workspace = true
 vertex-edit.workspace = true
 vertex-export.workspace = true
 vertex-geometry.workspace = true
@@ -25,6 +26,7 @@ gpui = "0.3"
 gpui-component = "1.1"
 gpui-kit-assets = "1.1"
 gpui_platform = "0.3"
+jiff = "1"
 image = { version = "0.25", default-features = false }
 serde = { version = "1", features = ["derive"] }
 sys-locale = "0.3"

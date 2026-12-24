@@ -52,6 +52,8 @@ pub struct Settings {
     pub toolbar: Vec<String>,
     /// Shortcuts that replace the ones of the commands.
     pub keys: BTreeMap<String, String>,
+    /// Where recordings are written to, unless the standard folder is used.
+    pub recordings: Option<PathBuf>,
     /// Command that translates LaTeX. `{}` is the name of the file.
     pub latex: String,
     pub check_updates: bool,
@@ -77,6 +79,7 @@ impl Default for Settings {
             palette: palette.map(str::to_owned).to_vec(),
             toolbar: crate::commands::TOOLBAR.map(str::to_owned).to_vec(),
             keys: BTreeMap::new(),
+            recordings: None,
             latex: "pdflatex -halt-on-error -interaction=nonstopmode -no-shell-escape {}".into(),
             check_updates: false,
             plugins: vec![],
@@ -99,6 +102,10 @@ pub fn config_directory() -> Option<PathBuf> {
 
 pub fn recovery_directory() -> Option<PathBuf> {
     Some(directory(dirs::data_local_dir)?.join("recovery"))
+}
+
+pub fn recordings_directory() -> Option<PathBuf> {
+    Some(directory(dirs::data_local_dir)?.join("audio"))
 }
 
 /// The settings of the Qt application are in another file, so that both can be used side by side.

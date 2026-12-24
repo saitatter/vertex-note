@@ -149,6 +149,12 @@ pub static COMMANDS: &[Command] = commands![
     "constraint.radius", "Radius", None, "", |s, w, cx| s.constrain(ConstraintKind::Radius, w, cx);
     "constraint.on-edge", "On edge", None, "", |s, w, cx| s.constrain(ConstraintKind::OnEdge, w, cx);
 
+    "audio.record", "Record", Some(Icon::Mic), "", |s, w, cx| s.toggle_recording(w, cx);
+    "audio.play", "Play or pause", Some(Icon::Play), "", |s, w, cx| s.play(w, cx);
+    "audio.stop", "Stop playing", Some(Icon::Square), "", |s, _, cx| s.stop_playing(cx);
+    "audio.back", "Back by five seconds", None, "", |s, _, cx| s.skip(false, cx);
+    "audio.forward", "Forward by five seconds", None, "", |s, _, cx| s.skip(true, cx);
+
     "help.about", "About VertexNote", None, "", |s, w, cx| s.show_about(w, cx);
 ];
 
@@ -300,6 +306,17 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "geometry.isometric",
         ],
     ),
+    (
+        "Audio",
+        &[
+            "audio.record",
+            "|",
+            "audio.play",
+            "audio.stop",
+            "audio.back",
+            "audio.forward",
+        ],
+    ),
     ("Help", &["help.about"]),
 ];
 
@@ -421,6 +438,8 @@ impl Shell {
             "eraser.delete" => options.eraser == EraserMode::Delete,
             "eraser.whiteout" => options.eraser == EraserMode::Whiteout,
             "view.sidebar" => self.settings.sidebar,
+            "audio.record" => self.is_recording(),
+            "audio.play" => self.is_playing(),
             "view.columns" => self.settings.columns > 1,
             _ => id == of_tool(self.session.tool()),
         }
@@ -440,6 +459,8 @@ impl Shell {
             "layer.move-selection-up" | "layer.move-selection-down" => selected,
             "page.delete" | "page.up" | "page.down" => self.session.editor.pages().len() > 1,
             "geometry.box" => true,
+            "audio.play" => self.can_play(),
+            "audio.stop" | "audio.back" | "audio.forward" => self.has_player(),
             "geometry.fill" => self.session.can_fill(),
             _ => !id.starts_with("geometry.") || parts,
         }
