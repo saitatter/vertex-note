@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Toolkit-independent CAD geometry of VertexNote.
 
+mod edit;
+mod hit;
 mod object;
+mod shapes;
 mod snap;
 mod solver;
 
+pub use edit::COINCIDENT;
+pub use hit::*;
 pub use object::*;
+pub use shapes::*;
 pub use snap::*;
-pub use solver::{SolveResult, solve};
+pub use solver::{SolveResult, satisfied, solve, solve_pinned};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vec2 {

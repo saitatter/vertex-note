@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=VertexNote Preview
+GenericName=Note-taking application
+GenericName[ro]=Aplicație pentru notițe
+Comment=Take handwritten notes with precise, editable geometry
+Comment[ro]=Notițe de mână cu geometrie precisă, care poate fi modificată
+Keywords=tablet;Wacom;pen;PDF;annotation;handwriting;notes;geometry;
+Exec=vertex-note-preview %f
+Icon=vertex-note-preview
+Terminal=false
+StartupWMClass=app.vertexnote.VertexNotePreview
+MimeType=application/x-xopp;application/pdf;
+Categories=Office;

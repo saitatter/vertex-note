@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Stylus input. GPUI only reports it as mouse input without pressure, so the window
-//! messages are read before GPUI gets to see them. Only implemented for Windows so far.
+//! Pens and fingers. GPUI only reports them as mouse input without pressure, so the window messages are read before
+//! GPUI gets to see them. Only for Windows, see [`crate::stylus`] for the others.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Phase {
@@ -20,61 +20,94 @@ pub struct Sample {
     pub eraser: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Finger {
+    pub id: u32,
+    pub phase: Phase,
+    /// Physical pixels, relative to the client area of the window.
+    pub position: [f32; 2],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Input {
+    Pen(Sample),
+    Finger(Finger),
+    /// A pen came close, so the fingers belong to a hand that rests on the screen.
+    Palm,
+}
+
 #[cfg(windows)]
 pub use windows_pen::Pen;
 
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows_pen {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashSet;
     use std::rc::Rc;
+    use std::time::{Duration, Instant};
 
     use async_channel::Sender;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::ScreenToClient;
     use windows::Win32::UI::Input::Pointer::{
-        GetPointerDeviceRects, GetPointerPenInfo, GetPointerPenInfoHistory, GetPointerType,
-        POINTER_PEN_INFO,
+        GetPointerDeviceRects, GetPointerInfo, GetPointerPenInfo, GetPointerPenInfoHistory,
+        GetPointerType, POINTER_INFO, POINTER_PEN_INFO,
     };
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
         PEN_FLAG_ERASER, PEN_FLAG_INVERTED, PEN_MASK_PRESSURE, POINTER_INPUT_TYPE, PT_PEN,
-        WM_NCDESTROY, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE,
+        PT_TOUCH, WM_NCDESTROY, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERUP,
+        WM_POINTERUPDATE,
     };
 
-    use super::{Phase, Sample};
+    use super::{Finger, Input, Phase, Sample};
 
     const SUBCLASS_ID: usize = 0x5645_5254;
     const MAX_PRESSURE: f64 = 1024.0;
+    /// Fingers are ignored for this long after a pen was close to the screen.
+    const PALM: Duration = Duration::from_millis(500);
 
     /// `[left, top, right, bottom]` in physical pixels of the client area.
     type Area = Rc<Cell<[f32; 4]>>;
 
     struct State {
         area: Area,
-        samples: Sender<Sample>,
+        inputs: Sender<Input>,
         /// The pen that is writing, and its last sample.
         active: Cell<Option<(u32, Sample)>>,
+        /// When a pen was close to the screen for the last time.
+        seen: Cell<Option<Instant>>,
+        /// Fingers that touch the area, and whether they are taken for a palm.
+        fingers: RefCell<HashSet<u32>>,
+        palms: RefCell<HashSet<u32>>,
+        touch: Rc<Cell<bool>>,
     }
 
     /// Handle to change the part of the window that is for writing. The rest keeps receiving mouse events.
     pub struct Pen {
         area: Area,
+        touch: Rc<Cell<bool>>,
     }
 
     impl Pen {
         /// Must be called on the thread of the window.
-        pub fn attach(window: &impl HasWindowHandle, samples: Sender<Sample>) -> Option<Self> {
+        pub fn attach(window: &impl HasWindowHandle, inputs: Sender<Input>) -> Option<Self> {
             let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else {
                 return None;
             };
             let window = HWND(handle.hwnd.get() as *mut _);
             let area = Area::default();
+            let touch = Rc::new(Cell::new(true));
             let state = Box::new(State {
                 area: area.clone(),
-                samples,
+                inputs,
                 active: Cell::new(None),
+                seen: Cell::new(None),
+                fingers: RefCell::default(),
+                palms: RefCell::default(),
+                touch: touch.clone(),
             });
             let state = Box::into_raw(state);
             // SAFETY: the window is alive and belongs to this thread. The state is freed by WM_NCDESTROY only.
@@ -86,11 +119,16 @@ mod windows_pen {
                     return None;
                 }
             }
-            Some(Self { area })
+            Some(Self { area, touch })
         }
 
         pub fn set_area(&self, area: [f32; 4]) {
             self.area.set(area);
+        }
+
+        /// Whether fingers are reported. Otherwise, they act like a mouse.
+        pub fn set_touch(&self, touch: bool) {
+            self.touch.set(touch);
         }
     }
 
@@ -119,13 +157,21 @@ mod windows_pen {
         /// Returns whether the message was consumed.
         fn handle(&self, window: HWND, message: u32, id: u32) -> bool {
             let active = self.active.get().filter(|(active, _)| *active == id);
+            if active.is_none() && matches!(message, WM_POINTERDOWN | WM_POINTERUPDATE) {
+                match kind(id) {
+                    Some(PT_PEN) => self.pen_is_close(),
+                    Some(PT_TOUCH) => return self.finger(window, message, id),
+                    _ => {}
+                }
+            } else if self.is_finger(id) {
+                return self.finger(window, message, id);
+            }
             match message {
                 WM_POINTERDOWN if self.active.get().is_none() => {
                     let Some(sample) = current(window, id) else {
                         return false;
                     };
-                    let ([x, y], [left, top, right, bottom]) = (sample.position, self.area.get());
-                    if !(left..right).contains(&x) || !(top..bottom).contains(&y) {
+                    if !self.contains(sample.position) {
                         return false;
                     }
                     self.send(
@@ -144,10 +190,11 @@ mod windows_pen {
                 WM_POINTERUP | WM_POINTERCAPTURECHANGED if active.is_some() => {
                     // Pens report no pressure when lifted, so the last sample is the better one.
                     if let Some((_, last)) = self.active.take() {
-                        let _ = self.samples.try_send(Sample {
+                        self.seen.set(Some(Instant::now()));
+                        let _ = self.inputs.try_send(Input::Pen(Sample {
                             phase: Phase::Up,
                             ..last
-                        });
+                        }));
                     }
                 }
                 _ => return false,
@@ -157,21 +204,98 @@ mod windows_pen {
 
         fn send(&self, id: u32, sample: Sample) {
             self.active.set(Some((id, sample)));
-            let _ = self.samples.try_send(sample);
+            let _ = self.inputs.try_send(Input::Pen(sample));
+        }
+
+        fn contains(&self, [x, y]: [f32; 2]) -> bool {
+            let [left, top, right, bottom] = self.area.get();
+            (left..right).contains(&x) && (top..bottom).contains(&y)
+        }
+
+        fn is_finger(&self, id: u32) -> bool {
+            self.fingers.borrow().contains(&id) || self.palms.borrow().contains(&id)
+        }
+
+        fn pen_is_close(&self) {
+            self.seen.set(Some(Instant::now()));
+            let mut fingers = self.fingers.borrow_mut();
+            if !fingers.is_empty() {
+                self.palms.borrow_mut().extend(fingers.drain());
+                let _ = self.inputs.try_send(Input::Palm);
+            }
+        }
+
+        fn finger(&self, window: HWND, message: u32, id: u32) -> bool {
+            let phase = match message {
+                WM_POINTERDOWN => Phase::Down,
+                WM_POINTERUPDATE => Phase::Move,
+                WM_POINTERUP | WM_POINTERCAPTURECHANGED => Phase::Up,
+                _ => return false,
+            };
+            let position = position(window, id);
+            if phase == Phase::Down {
+                if !position.is_some_and(|position| self.contains(position)) {
+                    return false;
+                }
+                let writing = self.active.get().is_some();
+                let palm = self.seen.get().is_some_and(|seen| seen.elapsed() < PALM);
+                if writing || palm {
+                    self.palms.borrow_mut().insert(id);
+                } else if self.touch.get() {
+                    self.fingers.borrow_mut().insert(id);
+                } else {
+                    return false;
+                }
+            }
+            if self.palms.borrow().contains(&id) {
+                if phase == Phase::Up {
+                    self.palms.borrow_mut().remove(&id);
+                }
+                return true;
+            }
+            if !self.fingers.borrow().contains(&id) {
+                return false;
+            }
+            if phase == Phase::Up {
+                self.fingers.borrow_mut().remove(&id);
+            }
+            let position = position.unwrap_or_default();
+            let finger = Finger {
+                id,
+                phase,
+                position,
+            };
+            let _ = self.inputs.try_send(Input::Finger(finger));
+            true
         }
     }
 
-    fn current(window: HWND, id: u32) -> Option<Sample> {
+    fn kind(id: u32) -> Option<POINTER_INPUT_TYPE> {
         let mut kind = POINTER_INPUT_TYPE::default();
-        let mut info = POINTER_PEN_INFO::default();
-        // SAFETY: plain out parameters.
+        // SAFETY: plain out parameter.
+        unsafe { GetPointerType(id, &mut kind) }.ok()?;
+        Some(kind)
+    }
+
+    fn position(window: HWND, id: u32) -> Option<[f32; 2]> {
+        let mut info = POINTER_INFO::default();
+        // SAFETY: plain out parameter, and in/out parameter.
         unsafe {
-            GetPointerType(id, &mut kind).ok()?;
-            if kind != PT_PEN {
-                return None;
-            }
-            GetPointerPenInfo(id, &mut info).ok()?;
+            GetPointerInfo(id, &mut info).ok()?;
+            ScreenToClient(window, &mut info.ptPixelLocation)
+                .ok()
+                .ok()?;
         }
+        Some([info.ptPixelLocation.x as f32, info.ptPixelLocation.y as f32])
+    }
+
+    fn current(window: HWND, id: u32) -> Option<Sample> {
+        if kind(id) != Some(PT_PEN) {
+            return None;
+        }
+        let mut info = POINTER_PEN_INFO::default();
+        // SAFETY: plain out parameter.
+        unsafe { GetPointerPenInfo(id, &mut info) }.ok()?;
         Some(sample(window, &info))
     }
 

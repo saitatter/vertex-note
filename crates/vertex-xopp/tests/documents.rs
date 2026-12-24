@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use vertex_geometry::{ConstraintKind, EdgeKind, GeometryObject, ObjectId, Vec2};
 use vertex_xopp::*;
@@ -38,6 +39,7 @@ fn elements(document: &Document) -> impl Iterator<Item = &Element> {
         .iter()
         .flat_map(|p| &p.layers)
         .flat_map(|l| &l.elements)
+        .map(|element| &**element)
 }
 
 fn wrap(content: &str) -> String {
@@ -152,6 +154,28 @@ fn failed_saves_keep_the_previous_version() {
 }
 
 #[test]
+fn recordings_are_kept() {
+    let audio = |document: &Document| match elements(document).next() {
+        Some(Element::Stroke(stroke)) => stroke.audio.clone().unwrap(),
+        _ => panic!(),
+    };
+    let original = open("packaged_xopp/audioAttachment/new.xopp");
+    assert_eq!(original.warnings, Vec::<String>::new());
+    assert!(original.safe_to_overwrite);
+    let contents = std::fs::read(fixture("packaged_xopp/audioAttachment/test.ogg")).unwrap();
+    assert_eq!(*original.document.recordings[0].data, contents);
+    assert_eq!(audio(&original.document).file, "attachments/test.ogg");
+
+    let dir = temp_dir("recordings");
+    save(&original.document, &dir.join("a.xopp")).unwrap();
+    let copy = load(&dir.join("a.xopp")).unwrap();
+    let file = audio(&copy.document).file;
+    assert_eq!(Path::new(&file), dir.join("a.xopp.test.ogg"));
+    assert_eq!(std::fs::read(file).unwrap(), contents);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn legacy_and_damaged_files_are_never_overwritten() {
     assert!(open("load/strokes.xopp").safe_to_overwrite);
     let legacy = wrap("").replace("creator=\"t\" fileversion=\"4\"", "version=\"0.4.8\"");
@@ -187,7 +211,8 @@ fn text_keeps_special_characters() {
         "<text font=\"Sans\" size=\"12\" x=\"0\" y=\"0\" color=\"red\">x</text>",
     ))
     .document;
-    let Element::Text(element) = &mut document.pages[0].layers[0].elements[0] else {
+    let element = Arc::make_mut(&mut document.pages[0].layers[0].elements[0]);
+    let Element::Text(element) = element else {
         panic!()
     };
     element.text = text.into();
@@ -256,7 +281,7 @@ fn geometry_document() -> Document {
     };
     document.pages[0].layers[0]
         .elements
-        .push(Element::Geometry(geometry));
+        .push(Arc::new(Element::Geometry(geometry)));
     document
 }
 

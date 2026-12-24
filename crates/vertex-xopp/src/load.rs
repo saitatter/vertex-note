@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::alphabet;
@@ -329,7 +330,18 @@ impl Loader<'_> {
             (Some(Node::Document), "title") => Node::Title,
             (Some(Node::Document), "preview") => Node::Preview(String::new()),
             (Some(Node::Document), "audio") => {
-                self.warn("Embedded audio recordings are not supported yet and would be lost");
+                if let Some(name) = attrs.get("fn")
+                    && let Some(data) = self.attachment(name)
+                {
+                    let recording = Recording {
+                        name: name.to_owned(),
+                        data: Arc::new(data),
+                    };
+                    self.document
+                        .get_or_insert_default()
+                        .recordings
+                        .push(recording);
+                }
                 Node::Leaf
             }
             (Some(Node::Document), "page") => Node::Page(Page {
@@ -341,6 +353,7 @@ impl Loader<'_> {
                     config: String::new(),
                 },
                 background_name: None,
+                background_visible: true,
                 layers: vec![],
             }),
             (Some(Node::Page(_)), "background") => {
@@ -359,7 +372,7 @@ impl Loader<'_> {
             }
             (Some(Node::Page(_)), "layer") => Node::Layer(Layer {
                 name: attrs.get("name").map(str::to_owned),
-                elements: vec![],
+                ..Layer::default()
             }),
             (Some(Node::Layer(_)), "timestamp") => {
                 self.audio = self.audio(attrs);
@@ -439,7 +452,7 @@ impl Loader<'_> {
                 source
             }
             Some("pixmap") => {
-                let data = self.referenced_file(filename, attached);
+                let data = self.referenced_file(filename, attached).map(Arc::new);
                 Some(Background::Image(BackgroundImage {
                     path: filename.into(),
                     attached,
@@ -449,7 +462,7 @@ impl Loader<'_> {
             Some("pdf") => {
                 if !self.pdf_seen && !filename.is_empty() {
                     self.pdf_seen = true;
-                    let data = self.referenced_file(filename, attached);
+                    let data = self.referenced_file(filename, attached).map(Arc::new);
                     let pdf = PdfSource {
                         path: filename.into(),
                         attached,
@@ -635,7 +648,7 @@ impl Loader<'_> {
             .iter_mut()
             .rfind(|node| !matches!(node, Node::Unknown))
         {
-            layer.elements.extend(elements);
+            layer.elements.extend(elements.into_iter().map(Arc::new));
         }
     }
 
@@ -718,10 +731,10 @@ fn parse_dashes(style: &str) -> Vec<f64> {
 macro_rules! names {
     ($type:ty { $($variant:ident = $name:literal),* $(,)? }) => {
         impl $type {
-            pub(crate) fn from_name(name: &str) -> Self {
+            pub fn from_name(name: &str) -> Self {
                 match name { $($name => Self::$variant,)* _ => Self::default() }
             }
-            pub(crate) fn name(self) -> &'static str {
+            pub fn name(self) -> &'static str {
                 match self { $(Self::$variant => $name),* }
             }
         }

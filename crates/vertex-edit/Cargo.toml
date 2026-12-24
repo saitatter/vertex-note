@@ -1,0 +1,18 @@
+[package]
+name = "vertex-edit"
+description = "Editing of VertexNote documents, without any UI"
+license = "AGPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+vertex-geometry.workspace = true
+vertex-render.workspace = true
+vertex-xopp.workspace = true
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true
