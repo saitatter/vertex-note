@@ -66,7 +66,7 @@ Works:
 - Audio: recording to Ogg Vorbis, and playing from the moment when an element was written.
 - Formulas through an installed LaTeX, with the template of the C++ version; `latex_template` in the settings replaces it.
 - [Plugins](plugins.md) in a sandbox, with an interface of their own.
-- Settings, shortcuts, and a toolbar that can be changed; English and Romanian.
+- Settings; shortcuts and a toolbar that can be changed in a dialog; English and Romanian.
 
 Known gaps in what exists:
 

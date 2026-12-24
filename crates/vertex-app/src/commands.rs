@@ -50,6 +50,7 @@ pub static COMMANDS: &[Command] = commands![
     "edit.find", "Search", Some(Icon::Search), "mod-f", |s, w, cx| s.show_search(w, cx);
     "edit.find-next", "Next match", None, "f3", |s, _, cx| s.show_found(1, cx);
     "edit.find-previous", "Previous match", None, "shift-f3", |s, _, cx| s.show_found(-1, cx);
+    "edit.customize", "Shortcuts and toolbar", None, "", |s, w, cx| s.customize(w, cx);
     "edit.settings", "Settings", Some(Icon::Settings), "mod-,", |s, w, cx| s.show_settings(w, cx);
 
     "insert.image", "Image", Some(Icon::Image), "", |s, w, cx| s.insert_image(w, cx);
@@ -201,6 +202,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "edit.backward",
             "edit.back",
             "|",
+            "edit.customize",
             "edit.settings",
         ],
     ),

@@ -169,7 +169,7 @@ fn entry(menu: PopupMenu, id: &'static str, shell: &Entity<Shell>, cx: &App) -> 
 }
 
 /// How a shortcut is written for people.
-fn shortcut(key: &str) -> String {
+pub fn shortcut(key: &str) -> String {
     let Some(key) = commands::keystroke(key) else {
         return key.to_owned();
     };
@@ -252,7 +252,9 @@ impl Shell {
                     .into_any_element();
             }
             let Some(command) = commands::find(id) else {
-                return separator().into_any_element();
+                // Buttons of plugins that are switched off stay in the settings.
+                let button = (id == "|").then(separator);
+                return button.unwrap_or_else(div).into_any_element();
             };
             let button = Button::new(command.id).ghost().small();
             let button = match command.icon {

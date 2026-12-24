@@ -4,6 +4,7 @@
 mod assets;
 mod canvas;
 mod commands;
+mod customize;
 mod dialogs;
 mod export;
 mod extensions;
