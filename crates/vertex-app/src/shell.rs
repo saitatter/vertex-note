@@ -28,6 +28,8 @@ pub struct Shell {
     pub panels: panels::Panels,
     pub reading: reading::Reading,
     pub sound: sound::Sound,
+    /// The formula that LaTeX works on.
+    pub translating: Option<Task<()>>,
     pub typing: Option<typing::Field>,
     pub cursor: CursorStyle,
     pub status: SharedString,
@@ -65,6 +67,7 @@ impl Shell {
             panels: panels::Panels::new(&settings, window, cx),
             reading: reading::Reading::default(),
             sound: sound::Sound::default(),
+            translating: None,
             typing: None,
             cursor: CursorStyle::Crosshair,
             status: "".into(),
@@ -146,6 +149,7 @@ impl Shell {
     ) {
         self.typing = None;
         self.silence();
+        self.translating = None;
         let panels = self.panels.take_images();
         let images = self.tiles.take_all().into_iter();
         for image in images.chain(self.view.take_images()).chain(panels) {

@@ -54,6 +54,9 @@ pub static COMMANDS: &[Command] = commands![
 
     "insert.image", "Image", Some(Icon::Image), "", |s, w, cx| s.insert_image(w, cx);
 
+    "insert.formula", "Insert formula", Some(Icon::Sigma), "mod-shift-l", |s, w, cx| s.insert_formula(w, cx);
+    "edit.formula", "Edit formula", None, "", |s, w, cx| s.edit_formula(w, cx);
+
     "page.add", "Add page", Some(Icon::Plus), "mod-shift-n", |s, _, cx| s.add_page(cx);
     "page.duplicate", "Duplicate page", None, "", |s, _, cx| s.duplicate_page(cx);
     "page.delete", "Delete page", None, "", |s, _, cx| s.delete_page(cx);
@@ -186,6 +189,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "edit.select-all",
             "select.all-layers",
             "|",
+            "edit.formula",
             "edit.find",
             "edit.find-next",
             "edit.find-previous",
@@ -212,7 +216,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "view.full-screen",
         ],
     ),
-    ("Insert", &["insert.image"]),
+    ("Insert", &["insert.image", "insert.formula"]),
     (
         "Page",
         &[
@@ -459,6 +463,7 @@ impl Shell {
             "layer.move-selection-up" | "layer.move-selection-down" => selected,
             "page.delete" | "page.up" | "page.down" => self.session.editor.pages().len() > 1,
             "geometry.box" => true,
+            "edit.formula" => self.has_formula(),
             "audio.play" => self.can_play(),
             "audio.stop" | "audio.back" | "audio.forward" => self.has_player(),
             "geometry.fill" => self.session.can_fill(),

@@ -8,6 +8,7 @@ mod dialogs;
 mod export;
 mod files;
 mod language;
+mod latex;
 mod panels;
 mod pen;
 mod reading;

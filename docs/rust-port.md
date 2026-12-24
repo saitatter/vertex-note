@@ -63,6 +63,7 @@ Works:
 - PDFs: selecting, copying, and marking text, links, the table of contents, searching in PDFs and own texts.
 - Export of chosen pages as PDF, PNG, and SVG.
 - Audio: recording to Ogg Vorbis, and playing from the moment when an element was written.
+- Formulas through an installed LaTeX, with the template of the C++ version; `latex_template` in the settings replaces it.
 - Settings, shortcuts, and a toolbar that can be changed; English and Romanian.
 
 Known gaps in what exists:
@@ -76,7 +77,7 @@ Known gaps in what exists:
 
 The C++ code only receives fixes in the meantime.
 
-1. **Rest of the feature set:** LaTeX, plugins.
+1. **Rest of the feature set:** plugins.
 2. **Platforms:** pen pressure on macOS and X11, installers and updates, then removal of the C++ code.
 
 Not verified yet, as it needs hardware or an installation: recording from a real microphone in the port, real pens and touch screens in both applications, the Windows installer with

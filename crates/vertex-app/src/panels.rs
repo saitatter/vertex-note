@@ -784,6 +784,9 @@ impl Shell {
                 return ids.fold(menu, |menu, id| entry(menu, id, &shell, cx));
             }
             let mut ids = vec!["edit.cut", "edit.copy", "edit.paste", "edit.duplicate"];
+            if state.has_formula() {
+                ids.splice(0..0, ["edit.formula", "|"]);
+            }
             if state.can_play() {
                 ids.splice(0..0, ["audio.play", "|"]);
             }

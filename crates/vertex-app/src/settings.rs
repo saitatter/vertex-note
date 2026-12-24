@@ -56,6 +56,8 @@ pub struct Settings {
     pub recordings: Option<PathBuf>,
     /// Command that translates LaTeX. `{}` is the name of the file.
     pub latex: String,
+    /// Replaces the standard template, which defines what formulas can use.
+    pub latex_template: Option<PathBuf>,
     pub check_updates: bool,
     /// Plugins that are switched on.
     pub plugins: Vec<String>,
@@ -81,6 +83,7 @@ impl Default for Settings {
             keys: BTreeMap::new(),
             recordings: None,
             latex: "pdflatex -halt-on-error -interaction=nonstopmode -no-shell-escape {}".into(),
+            latex_template: None,
             check_updates: false,
             plugins: vec![],
             recent: vec![],
