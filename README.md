@@ -58,13 +58,14 @@ cmake --build build --target vertexnote-qt-shell test-units
 
 ![The Rust port with an Xournal++ document](docs/images/rust-port.png)
 
-The port already has the tools for writing, geometry, pages, layers and PDFs, and exports to PDF, SVG and PNG. It is not
-released yet, and some features are still missing. It needs nothing but [Rust](https://rustup.rs):
+The port has the features above except printing, and [plugins](docs/plugins.md) of its own. It is not released yet, and
+was hardly tried with real pens. On Windows, it needs nothing but [Rust](https://rustup.rs):
 
 ```sh
 cargo run --release -p vertex-app -- document.xopp
 ```
 
+Linux also needs the libraries that [rust.yml](.github/workflows/rust.yml) installs.
 [docs/rust-port.md](docs/rust-port.md) has the design, the known gaps and the roadmap.
 
 ## Documentation

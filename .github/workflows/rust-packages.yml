@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         # An old Ubuntu, as programs need at least the libraries they were built with
-        runner: [ windows-2022, ubuntu-22.04, macos-14 ]
+        runner: [ windows-2022, ubuntu-22.04, macos-latest ]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7

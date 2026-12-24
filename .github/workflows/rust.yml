@@ -23,7 +23,7 @@ jobs:
         include:
           - runner: windows-2022
           - runner: ubuntu-latest
-          - runner: macos-14
+          - runner: macos-latest
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
