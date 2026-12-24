@@ -10,26 +10,31 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_component::input::{Input, InputEvent, InputState, NumberInput};
 use gpui_component::menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::slider::{Slider, SliderEvent, SliderState, ValueMapping};
 use gpui_component::{ActiveTheme, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
-use vertex_edit::{CONSTRAINTS, PageId, Tool};
+use vertex_edit::{CONSTRAINTS, PageId, Recognize, Tool};
 use vertex_geometry::{ConstraintId, ConstraintKind};
+use vertex_render::{describe_font, font_parts};
 use vertex_xopp::Color;
 
 use crate::canvas::opaque;
 use crate::commands::{self, MENUS};
-use crate::extensions;
 use crate::language::{tr, tr_with};
-use crate::settings::Settings;
 use crate::shell::Shell;
 use crate::tiles::to_image;
+use crate::typing::Look;
+use crate::{extensions, handwriting};
 
 /// Size of the box around the picture of a page.
 const THUMBNAIL: Size<f32> = Size {
     width: 150.0,
     height: 190.0,
 };
+/// Families that every system has.
+const GENERIC: [&str; 3] = ["Sans", "Serif", "Mono"];
+const FONT_SIZES: [u16; 16] = [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72, 96];
 const WIDTHS: std::ops::RangeInclusive<f32> = 0.25..=40.0;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -61,11 +66,17 @@ pub struct Panels {
     pub outdated: bool,
     color: Entity<ColorPickerState>,
     width: Entity<SliderState>,
-    font: Entity<InputState>,
+    font: Entity<SelectState<SearchableVec<SharedString>>>,
+    has_families: bool,
+    font_size: Entity<InputState>,
+    /// What the fields for texts show.
+    look: Option<Look>,
+    /// The focus moves from a text to the fields for its look.
+    pub styling: bool,
     thumbnails: HashMap<PageId, Thumbnail>,
     drawing: Option<Task<()>>,
     values: Vec<Value>,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 5],
 }
 
 fn hsla_of(color: Color) -> Hsla {
@@ -83,7 +94,7 @@ fn color_of(color: Hsla) -> Color {
 }
 
 impl Panels {
-    pub fn new(settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Shell>) -> Self {
         let color = cx.new(|cx| ColorPickerState::new(window, cx));
         let width = cx.new(|_| {
             SliderState::new()
@@ -92,8 +103,11 @@ impl Panels {
                 .step(0.01)
                 .mapping(ValueMapping::Logarithmic)
         });
-        let font = settings.options.font.clone();
-        let font = cx.new(|cx| InputState::new(window, cx).default_value(font));
+        let generic = GENERIC.map(SharedString::from).to_vec();
+        let font = cx.new(|cx| {
+            SelectState::new(SearchableVec::new(generic), None, window, cx).searchable(true)
+        });
+        let font_size = cx.new(|cx| InputState::new(window, cx));
         let changes = [
             cx.subscribe(&color, |shell, _, event: &ColorPickerEvent, cx| {
                 if let ColorPickerEvent::Change(Some(color)) = event {
@@ -104,12 +118,29 @@ impl Panels {
                 SliderEvent::Change(value) => shell.preview_width(f64::from(value.end()), cx),
                 SliderEvent::Release(value) => shell.set_width(f64::from(value.end()), cx),
             }),
-            cx.subscribe(&font, |shell, font, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                    let font = font.read(cx).value().trim().to_owned();
-                    if !font.is_empty() {
-                        shell.session.options.font = font;
-                    }
+            cx.subscribe(&font, |shell, _, event: &SelectEvent<_>, cx| {
+                if let SelectEvent::Confirm(Some(family)) = event {
+                    let family: &SharedString = family;
+                    shell.change_look(
+                        |look| {
+                            let (_, bold, italic) = font_parts(&look.font);
+                            look.font = describe_font(family, bold, italic);
+                        },
+                        cx,
+                    );
+                }
+            }),
+            cx.subscribe_in(&font, window, |shell, _, _: &DismissEvent, window, cx| {
+                shell.continue_typing(window, cx);
+            }),
+            cx.subscribe_in(&font_size, window, |shell, input, event, window, cx| {
+                let done = matches!(event, InputEvent::PressEnter { .. });
+                if done || matches!(event, InputEvent::Blur) {
+                    let size = input.read(cx).value().trim().replace(',', ".").parse();
+                    shell.set_font_size(size.unwrap_or(0.0), cx);
+                }
+                if done {
+                    shell.continue_typing(window, cx);
                 }
             }),
         ];
@@ -119,6 +150,10 @@ impl Panels {
             color,
             width,
             font,
+            has_families: false,
+            font_size,
+            look: None,
+            styling: false,
             thumbnails: HashMap::new(),
             drawing: None,
             values: vec![],
@@ -339,23 +374,27 @@ impl Shell {
                     .into_any_element(),
             );
         }
-        let slider = div().w(px(110.0)).mx_2();
-        items.push(
-            slider
-                .child(Slider::new(&self.panels.width))
-                .into_any_element(),
-        );
-        let width = div().w(px(44.0)).text_xs();
-        items.push(
-            width
-                .child(format!("{:.2}", self.width()))
-                .into_any_element(),
-        );
-        if tool == Tool::Text {
-            let font = div().w(px(150.0));
-            let input = Input::new(&self.panels.font).small();
-            items.push(font.child(input).into_any_element());
-        } else if tool != Tool::Eraser {
+        if tool != Tool::Text {
+            let slider = div().w(px(110.0)).mx_2();
+            items.push(
+                slider
+                    .child(Slider::new(&self.panels.width))
+                    .into_any_element(),
+            );
+            let width = div().w(px(44.0)).text_xs();
+            items.push(
+                width
+                    .child(format!("{:.2}", self.width()))
+                    .into_any_element(),
+            );
+        }
+        if let Some(look) = self.look() {
+            items.push(self.font_bar(&look, cx).into_any_element());
+        }
+        if tool == Tool::Recognizer && handwriting::is_available() {
+            items.push(self.recognizer_menu(cx).into_any_element());
+        }
+        if !matches!(tool, Tool::Text | Tool::Eraser) {
             let style = self.session.options.style(tool);
             let (filled, dashed) = (style.fill.is_some(), !style.dashes.is_empty());
             let fill = Button::new("fill")
@@ -400,6 +439,154 @@ impl Shell {
         items
     }
 
+    fn set_font_size(&mut self, size: f64, cx: &mut Context<Self>) {
+        // Shows the current size again if the new one makes no sense.
+        let shown = self.panels.look.take();
+        if size > 0.0 && shown.is_none_or(|look| look.size != size) {
+            self.change_look(|look| look.size = size.clamp(1.0, 400.0), cx);
+        }
+        cx.notify();
+    }
+
+    /// Font and size of texts.
+    fn font_bar(&self, look: &Look, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (family, bold, italic) = font_parts(&look.font);
+        let size = look.size;
+        let shell = cx.entity();
+        let sizes = Button::new("font-sizes")
+            .ghost()
+            .small()
+            .icon(IconName::ChevronDown)
+            .tooltip(tr("Font size"))
+            .dropdown_menu(move |mut menu, _, _| {
+                for choice in FONT_SIZES.map(f64::from) {
+                    let shell = shell.clone();
+                    let item = PopupMenuItem::new(choice.to_string()).checked(choice == size);
+                    menu = menu.item(item.on_click(move |_, window, cx| {
+                        shell.update(cx, |shell, cx| {
+                            shell.set_font_size(choice, cx);
+                            shell.continue_typing(window, cx);
+                        });
+                    }));
+                }
+                menu.scrollable(true).max_h(px(400.0))
+            });
+        let fields = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .capture_any_mouse_down(cx.listener(|shell, _, _, _| {
+                shell.panels.styling = shell.typing.is_some();
+            }))
+            .child(
+                div().w(px(190.0)).child(
+                    Select::new(&self.panels.font)
+                        .small()
+                        .menu_width(px(280.0))
+                        .placeholder(family.clone())
+                        .search_placeholder(tr("Search fonts")),
+                ),
+            )
+            .child(
+                div()
+                    .w(px(56.0))
+                    .child(Input::new(&self.panels.font_size).small()),
+            )
+            .child(sizes);
+        let style = |id: &'static str, icon, hint: SharedString, on: bool, new: String| {
+            Button::new(id)
+                .ghost()
+                .small()
+                .icon(icon)
+                .tooltip(hint)
+                .when(on, ButtonVariants::primary)
+                // Keeps the text field focused.
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                .on_click(cx.listener(move |shell, _, _, cx| {
+                    shell.change_look(|look| look.font.clone_from(&new), cx);
+                }))
+        };
+        let (bolder, slanted) = (
+            describe_font(&family, !bold, italic),
+            describe_font(&family, bold, !italic),
+        );
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .ml_2()
+            .child(fields)
+            .child(style("bold", IconName::Bold, tr("Bold"), bold, bolder))
+            .child(style(
+                "italic",
+                IconName::Italic,
+                tr("Italic"),
+                italic,
+                slanted,
+            ))
+    }
+
+    /// What the recognizer looks for.
+    fn recognizer_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let choices = || {
+            [
+                (Recognize::Everything, tr("Shapes and text")),
+                (Recognize::Shapes, tr("Only shapes")),
+                (Recognize::Text, tr("Only text")),
+            ]
+        };
+        let current = self.session.options.recognize;
+        let name = choices().into_iter().find(|(choice, _)| *choice == current);
+        let shell = cx.entity();
+        Button::new("recognize")
+            .ghost()
+            .small()
+            .label(name.map_or_else(SharedString::default, |(_, name)| name))
+            .dropdown_caret(true)
+            .tooltip(tr("What the recognizer turns your writing into"))
+            .dropdown_menu(move |menu, _, _| {
+                choices().into_iter().fold(menu, |menu, (choice, name)| {
+                    let shell = shell.clone();
+                    let item = PopupMenuItem::new(name).checked(choice == current);
+                    menu.item(item.on_click(move |_, _, cx| {
+                        shell.update(cx, |shell, cx| {
+                            shell.session.options.recognize = choice;
+                            cx.notify();
+                        });
+                    }))
+                })
+            })
+    }
+
+    /// Fills the fields for texts.
+    fn update_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let look = self.look();
+        let Some(new) = look.as_ref() else {
+            self.panels.look = None;
+            return;
+        };
+        if !self.panels.has_families {
+            self.panels.has_families = true;
+            let mut families: Vec<_> = GENERIC.map(SharedString::from).to_vec();
+            families.extend(self.session.texts().families().into_iter().map(Into::into));
+            self.panels.font.update(cx, |state, cx| {
+                state.set_items(SearchableVec::new(families), window, cx);
+            });
+            self.panels.look = None;
+        }
+        if self.panels.look != look {
+            let family = SharedString::from(font_parts(&new.font).0);
+            self.panels.font.update(cx, |state, cx| {
+                state.set_selected_value(&family, window, cx);
+            });
+            let size = ((new.size * 100.0).round() / 100.0).to_string();
+            self.panels.font_size.update(cx, |state, cx| {
+                state.set_value(size, window, cx);
+            });
+            self.panels.look = look;
+        }
+    }
+
     /// Brings the fields up to date with the document and the options.
     pub fn update_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.panels.outdated) {
@@ -411,6 +598,7 @@ impl Shell {
                 .width
                 .update(cx, |state, cx| state.set_value(width, window, cx));
         }
+        self.update_look(window, cx);
         self.update_values(window, cx);
         if self.settings.sidebar && self.panels.tab != Tab::Layers {
             self.draw_thumbnail(window, cx);
@@ -562,8 +750,7 @@ impl Shell {
         let layers = &self.session.editor.pages()[page].layers;
         let selected = cx.theme().accent;
         let rows = layers.iter().enumerate().rev().map(|(index, layer)| {
-            let name = layer.name.clone().map(SharedString::from);
-            let name = name.unwrap_or_else(|| tr_with("Layer {}", index + 1));
+            let name = layer_name(layer, index);
             let visible = layer.visible;
             let icon = if visible {
                 IconName::Eye
@@ -821,11 +1008,59 @@ impl Shell {
                     "edit.backward",
                     "edit.back",
                 ]);
+                if state.can_read_ink() {
+                    ids.extend(["|", "edit.to-text"]);
+                }
                 ids.extend(["|", "page.format"]);
             }
             let ids = ids.into_iter();
             ids.fold(menu, |menu, id| entry(menu, id, &shell, cx))
         })
+    }
+
+    /// The current layer, and a menu with all of them.
+    fn layer_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let page = self.current_page();
+        let current = self.session.editor.layer(page);
+        let layers = &self.session.editor.pages()[page].layers;
+        let name = layers.get(current).map(|layer| layer_name(layer, current));
+        let shell = cx.entity();
+        Button::new("layer-menu")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Layers)
+            .label(name.unwrap_or_default())
+            .dropdown_caret(true)
+            .tooltip(tr("Current layer"))
+            .dropdown_menu(move |mut menu, _, cx| {
+                let state = shell.read(cx);
+                let layers = state.session.editor.pages().get(page);
+                let layers = layers.map_or(&[][..], |page| &page.layers);
+                for (index, layer) in layers.iter().enumerate().rev() {
+                    let shell = shell.clone();
+                    let item = PopupMenuItem::new(layer_name(layer, index));
+                    menu = menu.item(item.checked(index == current).on_click(move |_, _, cx| {
+                        shell.update(cx, |shell, cx| {
+                            shell.finish_typing(cx);
+                            shell.session.editor.select_layer(page, index);
+                            cx.notify();
+                        });
+                    }));
+                }
+                menu = menu.separator();
+                let ids = ["layer.add", "layer.rename", "layer.up", "layer.down"];
+                let menu = ids
+                    .into_iter()
+                    .fold(menu, |menu, id| entry(menu, id, &shell, cx));
+                let menu = entry(menu, "layer.delete", &shell, cx).separator();
+                entry(menu, "view.layers", &shell, cx)
+            })
+    }
+
+    pub fn show_layers(&mut self, cx: &mut Context<Self>) {
+        self.settings.sidebar = true;
+        self.panels.tab = Tab::Layers;
+        cx.notify();
     }
 
     pub fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -851,9 +1086,15 @@ impl Shell {
             .child(format!("{}{modified}", self.name()))
             .child(div().flex_1().truncate().child(self.status.clone()))
             .children(self.sound_state())
+            .child(self.layer_menu(cx))
             .child(format!("{page} / {pages}"))
             .child(format!("{:.0}%", self.view.zoom * 100.0))
     }
+}
+
+fn layer_name(layer: &vertex_xopp::Layer, index: usize) -> SharedString {
+    let name = layer.name.clone().map(SharedString::from);
+    name.unwrap_or_else(|| tr_with("Layer {}", index + 1))
 }
 
 fn has_value(kind: ConstraintKind) -> bool {

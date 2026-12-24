@@ -9,6 +9,7 @@ mod dialogs;
 mod export;
 mod extensions;
 mod files;
+mod handwriting;
 mod language;
 mod latex;
 mod panels;

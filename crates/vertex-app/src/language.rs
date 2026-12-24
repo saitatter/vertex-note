@@ -14,6 +14,7 @@ pub const LANGUAGES: &[(&str, &str, &str)] = &[
     ("ro", "Română", include_str!("../locales/ro.toml")),
 ];
 
+static CURRENT: RwLock<&str> = RwLock::new("en");
 static TEXTS: LazyLock<RwLock<Texts>> = LazyLock::new(RwLock::default);
 
 fn parse(contents: &str) -> Texts {
@@ -27,9 +28,17 @@ pub fn select(code: Option<&str>) {
     let language = code.split(['-', '_']).next().unwrap_or_default();
     let found = LANGUAGES.iter().find(|(code, ..)| *code == language);
     let texts = found.map_or_else(Texts::new, |(.., contents)| parse(contents));
+    if let Ok(mut current) = CURRENT.write() {
+        *current = found.map_or("en", |(code, ..)| code);
+    }
     if let Ok(mut current) = TEXTS.write() {
         *current = texts;
     }
+}
+
+/// Code of the language that is shown.
+pub fn current() -> &'static str {
+    CURRENT.read().map_or("en", |code| *code)
 }
 
 pub fn tr(text: &str) -> SharedString {

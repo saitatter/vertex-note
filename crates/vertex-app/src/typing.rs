@@ -4,7 +4,8 @@
 use gpui::*;
 use gpui_component::Sizable;
 use gpui_component::input::{InputEvent, Textarea, TextareaState};
-use vertex_edit::Typing;
+use vertex_edit::{Tool, Typing};
+use vertex_xopp::{Element, Text};
 
 use crate::canvas::opaque;
 use crate::shell::Shell;
@@ -16,6 +17,13 @@ const PADDING: f32 = 4.0;
 pub struct Field {
     state: Entity<TextareaState>,
     _changes: Subscription,
+}
+
+/// What decides about the look of a text, apart from its color.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    pub font: String,
+    pub size: f64,
 }
 
 impl Shell {
@@ -50,6 +58,8 @@ impl Shell {
                     }
                     cx.notify();
                 }
+                // Fonts are chosen for what is being typed.
+                InputEvent::Blur if std::mem::take(&mut shell.panels.styling) => {}
                 InputEvent::Blur => shell.finish_typing(cx),
                 _ => {}
             }
@@ -57,6 +67,7 @@ impl Shell {
         // Otherwise, the click moves the focus back to the pages.
         window.prevent_default();
         state.update(cx, |state, cx| state.focus(window, cx));
+        self.panels.styling = false;
         self.typing = Some(Field {
             state,
             _changes: changes,
@@ -69,6 +80,67 @@ impl Shell {
             self.session.finish_typing();
             cx.notify();
         }
+    }
+
+    /// Goes back to the text after its look was changed.
+    pub fn continue_typing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panels.styling = false;
+        match &self.typing {
+            Some(field) => field.state.update(cx, |state, cx| state.focus(window, cx)),
+            None => window.focus(&self.focus, cx),
+        }
+    }
+
+    /// The look of the text that is typed or selected, or of the next one.
+    pub fn look(&self) -> Option<Look> {
+        let options = &self.session.options;
+        let typed = self.session.typing().map(|typing| &typing.text);
+        let chosen = || {
+            let elements = &self.session.chosen()?.selection.elements;
+            elements.iter().find_map(|element| match &**element {
+                Element::Text(text) => Some(text),
+                _ => None,
+            })
+        };
+        match typed.or_else(chosen) {
+            Some(text) => Some(Look {
+                font: text.font.clone(),
+                size: text.size,
+            }),
+            None => (self.session.tool() == Tool::Text).then(|| Look {
+                font: options.font.clone(),
+                size: options.font_size,
+            }),
+        }
+    }
+
+    pub fn change_look(&mut self, change: impl Fn(&mut Look), cx: &mut Context<Self>) {
+        if let Some(mut look) = self.look() {
+            change(&mut look);
+            self.session.options.font = look.font;
+            self.session.options.font_size = look.size;
+        }
+        let apply = |text: &mut Text| {
+            let mut look = Look {
+                font: std::mem::take(&mut text.font),
+                size: text.size,
+            };
+            change(&mut look);
+            (text.font, text.size) = (look.font, look.size);
+        };
+        if let Some(text) = self.session.typing_mut() {
+            apply(text);
+        }
+        self.session.change_chosen("Change font", |element| {
+            let Element::Text(text) = element else {
+                return None;
+            };
+            let mut changed = text.clone();
+            apply(&mut changed);
+            (changed != *text).then_some(Element::Text(changed))
+        });
+        self.panels.outdated = true;
+        cx.notify();
     }
 
     pub fn typing_field(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {

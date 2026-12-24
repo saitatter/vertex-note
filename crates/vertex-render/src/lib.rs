@@ -35,7 +35,7 @@ const PDF_BLOCK: u32 = 2048;
 const MAX_TEX_WIDTH: f64 = 4096.0;
 
 pub use reading::{Character, Content, Entry, Gap, Link, Target};
-pub use text::{Font, FontId, Glyph, Run, TextRenderer, font};
+pub use text::{Font, FontId, Glyph, Run, TextRenderer, describe_font, font, font_parts};
 /// Premultiplied RGBA bitmap.
 pub use tiny_skia::Pixmap as Bitmap;
 

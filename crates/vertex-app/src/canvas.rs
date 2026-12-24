@@ -406,6 +406,7 @@ impl Shell {
         });
         self.land(overlay);
         self.animate_laser(cx);
+        self.await_handwriting(cx);
         cx.notify();
     }
 

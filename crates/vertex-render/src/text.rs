@@ -34,6 +34,19 @@ fn parse_font(description: &str) -> (String, Weight, Style) {
     (words.join(" "), weight, style)
 }
 
+/// Family, and whether it is bold and italic.
+pub fn font_parts(description: &str) -> (String, bool, bool) {
+    let (family, weight, style) = parse_font(description);
+    (family, weight == Weight::BOLD, style != Style::Normal)
+}
+
+/// The opposite of [`font_parts`].
+pub fn describe_font(family: &str, bold: bool, italic: bool) -> String {
+    let bold = if bold { " Bold" } else { "" };
+    let italic = if italic { " Italic" } else { "" };
+    format!("{family}{bold}{italic}")
+}
+
 pub type FontId = cosmic_text::fontdb::ID;
 
 /// What the description of a font means.
@@ -93,6 +106,16 @@ impl TextRenderer {
             fonts: FontSystem::new(),
             glyphs: SwashCache::new(),
         }
+    }
+
+    /// Names of all fonts that can be used.
+    pub fn families(&self) -> Vec<String> {
+        let faces = self.fonts.db().faces();
+        let names = faces.filter_map(|face| Some(face.families.first()?.0.clone()));
+        // Those of the system that are not for people.
+        let names = names.filter(|name| !name.starts_with(['.', '@']));
+        let names: std::collections::BTreeSet<_> = names.collect();
+        names.into_iter().collect()
     }
 
     fn layout(&mut self, text: &Text, size: f32) -> Buffer {
@@ -295,6 +318,15 @@ mod tests {
 
     #[test]
     fn font_descriptions() {
+        for description in [
+            "Sans",
+            "DejaVu Sans Bold",
+            "C059 Italic",
+            "Arial Bold Italic",
+        ] {
+            let (family, bold, italic) = font_parts(description);
+            assert_eq!(describe_font(&family, bold, italic), description);
+        }
         let parsed = parse_font("DejaVu Sans Bold Italic");
         assert_eq!(parsed, ("DejaVu Sans".into(), Weight::BOLD, Style::Italic));
         assert_eq!(parse_font("Bold").0, "Bold");

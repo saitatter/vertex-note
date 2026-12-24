@@ -13,6 +13,7 @@ gpui_kit_assets::icon_assets!(
         ArrowUpToLine,
         Axis3d,
         BetweenHorizontalStart,
+        Bold,
         Box,
         BringToFront,
         ChartLine,
@@ -34,6 +35,7 @@ gpui_kit_assets::icon_assets!(
         Hand,
         Highlighter,
         Image,
+        Italic,
         Layers,
         Lasso,
         LineSquiggle,
@@ -43,6 +45,7 @@ gpui_kit_assets::icon_assets!(
         MousePointer2,
         MoveHorizontal,
         MoveUpRight,
+        PanelLeft,
         Pause,
         Pen,
         Play,
@@ -91,5 +94,38 @@ impl AssetSource for Assets {
         paths.sort();
         paths.dedup();
         Ok(paths)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit_assets::IconName;
+
+    /// Icons that are not in the list above are just not shown.
+    #[test]
+    fn all_icons_are_included() {
+        let sources = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap();
+        let mut count = 0;
+        for source in sources {
+            let source = std::fs::read_to_string(source.unwrap().path()).unwrap();
+            for prefix in ["IconName::", "Icon::"] {
+                for (at, _) in source.match_indices(prefix) {
+                    let rest = &source[at + prefix.len()..];
+                    let end = rest.find(|c: char| !c.is_ascii_alphanumeric());
+                    let name = &rest[..end.unwrap_or(rest.len())];
+                    let icon = IconName::ALL
+                        .iter()
+                        .find(|icon| format!("{icon:?}") == name);
+                    let Some(icon) = icon else {
+                        continue;
+                    };
+                    let loaded = Assets.load(&icon.path()).unwrap();
+                    assert!(loaded.is_some(), "{name} is missing");
+                    count += 1;
+                }
+            }
+        }
+        assert!(count > 50);
     }
 }

@@ -59,6 +59,9 @@ Works:
 - Writing: pen with pressure (Windows), highlighter, erasers, laser pointer, shapes and their recognition, text,
   images, selections with moving, scaling, rotating, copying and pasting.
 - Pages and layers: adding, removing, moving, and duplicating them; page formats and backgrounds; thumbnails.
+  The sidebar and the status bar show the layers.
+- Handwriting becomes text, digits and letters alike, with the recognizers that Windows has installed. The shape
+  recognizer does this once the pen rests, and what it looks for can be chosen next to it.
 - Geometry: drawing with snapping, editing of vertices, edges, faces, and constraints, boxes and extrusion.
 - Pens with pressure and eraser on Windows, macOS, and Linux with X11. With Wayland they write like a mouse.
 - Fingers move and zoom, or write; they are ignored while a pen is close (Windows).
@@ -72,6 +75,8 @@ Works:
 
 Known gaps in what exists:
 
+- Handwriting is only read on Windows. Shapes win over text from 40 points on, so that a large zero becomes a circle
+  unless only text is wanted.
 - Text uses the line height of `cosmic-text`, not of Pango, so long texts are slightly off.
 - SVG files contain PDF backgrounds and formulas as images. There is no printing; export a PDF instead.
 - There are no page templates (`.xopt`).

@@ -55,6 +55,7 @@ pub static COMMANDS: &[Command] = commands![
     "edit.customize", "Shortcuts and toolbar", None, "", |s, w, cx| s.customize(w, cx);
     "edit.settings", "Settings", Some(Icon::Settings), "mod-,", |s, w, cx| s.show_settings(w, cx);
 
+    "edit.to-text", "Convert handwriting to text", None, "", |s, w, cx| s.convert_to_text(w, cx);
     "insert.image", "Image", Some(Icon::Image), "", |s, w, cx| s.insert_image(w, cx);
 
     "insert.formula", "Insert formula", Some(Icon::Sigma), "mod-shift-l", |s, w, cx| s.insert_formula(w, cx);
@@ -86,7 +87,8 @@ pub static COMMANDS: &[Command] = commands![
     "view.fit-width", "Fit width", Some(Icon::MoveHorizontal), "mod-1", |s, _, cx| s.fit(false, cx);
     "view.fit-page", "Fit page", None, "mod-2", |s, _, cx| s.fit(true, cx);
     "view.columns", "Two pages side by side", None, "", |s, _, cx| s.toggle_columns(cx);
-    "view.sidebar", "Sidebar", None, "f9", |s, _, cx| s.toggle_sidebar(cx);
+    "view.sidebar", "Sidebar", Some(Icon::PanelLeft), "f9", |s, _, cx| s.toggle_sidebar(cx);
+    "view.layers", "Show layers", Some(Icon::Layers), "", |s, _, cx| s.show_layers(cx);
     "view.full-screen", "Full screen", None, "f11", |_, w, _| w.toggle_fullscreen();
 
     "tool.hand", "Hand", Some(Icon::Hand), "h", |s, _, cx| s.use_tool(Tool::Hand, cx);
@@ -163,6 +165,10 @@ pub static COMMANDS: &[Command] = commands![
 
     "plugins.manage", "Manage plugins", Some(Icon::Puzzle), "", |s, w, cx| s.manage_plugins(w, cx);
 
+    "language.system", "Language of the system", None, "", |s, w, cx| s.use_language(None, w, cx);
+    "language.en", "English", None, "", |s, w, cx| s.use_language(Some("en"), w, cx);
+    "language.ro", "Română", None, "", |s, w, cx| s.use_language(Some("ro"), w, cx);
+
     "help.updates", "Check for updates", None, "", |s, w, cx| s.check_for_updates(false, w, cx);
     "help.about", "About VertexNote", None, "", |s, w, cx| s.show_about(w, cx);
 ];
@@ -196,6 +202,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "select.all-layers",
             "|",
             "edit.formula",
+            "edit.to-text",
             "edit.find",
             "edit.find-next",
             "edit.find-previous",
@@ -220,6 +227,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "|",
             "view.columns",
             "view.sidebar",
+            "view.layers",
             "view.full-screen",
         ],
     ),
@@ -329,11 +337,18 @@ pub const MENUS: &[(&str, &[&str])] = &[
         ],
     ),
     ("Plugins", &["plugins.manage"]),
+    // Has to be found by those who do not understand the current language, too.
+    (
+        "Language",
+        &["language.system", "|", "language.en", "language.ro"],
+    ),
     ("Help", &["help.updates", "help.about"]),
 ];
 
 /// What the toolbar shows unless the user changed it.
-pub const TOOLBAR: [&str; 27] = [
+pub const TOOLBAR: [&str; 29] = [
+    "view.sidebar",
+    "|",
     "file.open",
     "file.save",
     "|",
@@ -473,6 +488,10 @@ impl Shell {
             "audio.record" => self.is_recording(),
             "audio.play" => self.is_playing(),
             "view.columns" => self.settings.columns > 1,
+            "language.system" => self.settings.language.is_none(),
+            _ if id.starts_with("language.") => {
+                self.settings.language.as_deref() == id.strip_prefix("language.")
+            }
             _ => id == of_tool(self.session.tool()),
         }
     }
@@ -492,6 +511,7 @@ impl Shell {
             "page.delete" | "page.up" | "page.down" => self.session.editor.pages().len() > 1,
             "geometry.box" => true,
             "edit.formula" => self.has_formula(),
+            "edit.to-text" => self.can_read_ink(),
             "audio.play" => self.can_play(),
             "audio.stop" | "audio.back" | "audio.forward" => self.has_player(),
             "geometry.fill" => self.session.can_fill(),

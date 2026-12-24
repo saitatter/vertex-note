@@ -77,7 +77,7 @@ impl Default for Settings {
             tool: Tool::Pen,
             backup_interval: 30,
             columns: 1,
-            sidebar: false,
+            sidebar: true,
             palette: palette.map(str::to_owned).to_vec(),
             toolbar: crate::commands::TOOLBAR.map(str::to_owned).to_vec(),
             keys: BTreeMap::new(),

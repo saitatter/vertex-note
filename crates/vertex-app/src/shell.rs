@@ -34,6 +34,8 @@ pub struct Shell {
     /// The formula that LaTeX works on.
     pub translating: Option<Task<()>>,
     pub typing: Option<typing::Field>,
+    /// Waits for handwriting that can be read.
+    pub reading_ink: Option<Task<()>>,
     pub cursor: CursorStyle,
     pub status: SharedString,
     pub recovery: Option<Recovery>,
@@ -72,12 +74,13 @@ impl Shell {
             tiles,
             drawings,
             artist: Artist::start(None),
-            panels: panels::Panels::new(&settings, window, cx),
+            panels: panels::Panels::new(window, cx),
             reading: reading::Reading::default(),
             sound: sound::Sound::default(),
             extensions: extensions::Extensions::default(),
             translating: None,
             typing: None,
+            reading_ink: None,
             cursor: CursorStyle::Crosshair,
             status: "".into(),
             recovery: recovery.and_then(|directory| Recovery::start(&directory).ok()),
@@ -433,6 +436,16 @@ impl Shell {
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.settings.sidebar = !self.settings.sidebar;
         cx.notify();
+    }
+
+    pub fn use_language(
+        &mut self,
+        code: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.settings.language = code.map(str::to_owned);
+        self.apply_settings(window, cx);
     }
 
     pub fn toggle_columns(&mut self, cx: &mut Context<Self>) {
